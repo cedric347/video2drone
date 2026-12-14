@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>video2drone</title>
+<style>
+:root {
+  /* même style sobre que la visionneuse : gris neutres, un accent bleu calme ; une colonne centrée, des cartes */
+  --ink: #f4f4f1; --panel: #ffffff; --line: #e1e0db; --text: #1d1d1b; --muted: #6f6e69;
+  --neon: #2f6bc4; --cyan: #2f6bc4; --warn: #b26b12; --ok: #2f7d55;
+  --display: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  --body: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #161616; --panel: #1e1e1e; --line: #2f2f2e; --text: #e9e9e6; --muted: #9c9b96; --neon: #78a6ec; --cyan: #78a6ec; --warn: #e0a24a; --ok: #6fc398; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--ink); color: var(--text); font: 15px/1.5 var(--body); }
+main { max-width: 860px; margin: 0 auto; padding: 28px 18px 60px; display: grid; gap: 22px; }
+h1 { font: 600 24px var(--display); margin: 0; letter-spacing: -0.01em; }
+h1 em { font-style: normal; color: var(--muted); font-weight: 400; }
+.sub { color: var(--muted); margin: 4px 0 0; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; }
+h2 { font: 600 17px var(--display); margin: 0 0 12px; }
+#drop { border: 2px dashed var(--line); border-radius: 8px; padding: 22px; text-align: center; color: var(--muted); cursor: pointer; }
+#drop.over, #drop:hover { border-color: var(--cyan); color: var(--text); }
+#drop b { color: var(--text); }
+.or { text-align: center; color: var(--muted); font-size: 13px; margin: 10px 0; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.grid .full { grid-column: 1 / -1; }
+label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+input[type="text"] { font: 14px var(--body); color: var(--text); background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+input:focus-visible, button:focus-visible, #drop:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+button { font: 600 14px var(--body); color: #fff; background: var(--neon); border: 0; border-radius: 6px; padding: 10px 18px; cursor: pointer; margin-top: 14px; }
+button:disabled { opacity: 0.5; cursor: wait; }
+#log { margin-top: 14px; background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font: 12.5px/1.55 var(--mono); color: var(--muted); white-space: pre-wrap; max-height: 260px; overflow: auto; }
+#log:empty { display: none; }
+#volEtat { margin-top: 10px; font-size: 14px; min-height: 1.4em; white-space: pre-line; }
+#volEtat.err { color: var(--warn); } #volEtat.ok { color: var(--ok); }
+#volListe { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
+#volListe li { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font-size: 14px; }
+#volListe .vInfo { color: var(--muted); font-size: 13px; margin-top: 2px; }
+#volListe .vEtat { font-size: 13px; margin-top: 4px; }
+#volListe a { display: inline-block; margin: 6px 14px 0 0; color: var(--neon); font-weight: 600; }
+#volCadre { margin-top: 12px; }
+#volSel { margin-top: 10px; padding: 7px 8px; font: inherit; font-size: 13.5px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); }
+#volCarte { margin-top: 10px; display: grid; gap: 10px; }
+#volCarte h3 { margin: 0; font-size: 15px; } #volCarte h3 span { color: var(--muted); font-weight: 400; font-size: 13px; }
+#volCarte table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+#volCarte th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+#volCarte td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+#volCarte td.vide { color: var(--muted); }
+#volCarte .vids { display: grid; gap: 6px; }
+#volCarte .vid { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13.5px; }
+#volCarte .vid b { font-weight: 600; } #volCarte .vid .tag { font-size: 12px; color: var(--muted); }
+#volCarte .vid select { padding: 5px 6px; font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); max-width: 100%; }
+#volCarte .vid button { margin-top: 0; padding: 4px 10px; font-size: 12.5px; }
+details.dossier summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
+#volCadre p { font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+#volCadre .barre { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+#volCadre .barre i { display: block; height: 100%; width: 0; background: var(--neon); transition: width .4s; }
+#volFrame { position: fixed; left: -20000px; top: 0; width: 1400px; height: 788px; border: 0; }
+.modules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+.modules a { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); text-decoration: none; background: var(--panel); }
+.modules a span { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.modules a:hover { border-color: var(--muted); }
+.modules a[aria-current="page"] { border-color: var(--neon); box-shadow: inset 0 0 0 1px var(--neon); }
+.module { display: grid; gap: 22px; }
+.module[hidden] { display: none; }
+@media (max-width: 640px) { .modules { grid-template-columns: 1fr; } }
+.aide { color: var(--muted); font-size: 13px; }
+.ligneB { display: flex; gap: 8px; flex-wrap: wrap; } .ligneB button { margin-top: 10px; }
+#lieuxEtat { margin-top: 8px; font-size: 14px; white-space: pre-line; } #lieuxEtat.err { color: var(--warn); } #lieuxEtat.ok { color: var(--ok); }
+#carteListe li a .etat, #lieuxListe .etat { font-size: 13px; }
+#carteListe .ok, #lieuxListe .ok, #ppListe .ok { color: var(--ok); } #lieuxListe .warn, #ppListe .warn { color: var(--warn); }
+#lieuxListe li, #ppListe li, #volsListe li { border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px; font-size: 14px; }
+#lieuxListe span, #ppListe .pInfo, #volsListe .pInfo { color: var(--muted); font-size: 13px; }
+#ppListe .pInfo a.warn { color: var(--warn); font-weight: 400; font-size: 13px; text-decoration: underline; border: 0; padding: 0; display: inline; }
+#ppListe .pAct { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+#ppListe .pAct button { margin-top: 0; padding: 6px 12px; font-size: 13px; }
+#ppListe .pAct a, #volsListe a { color: var(--neon); font-weight: 600; font-size: 13.5px; }
+#ppListe .pEtat { font-size: 13px; margin-top: 4px; white-space: pre-line; }
+.dossier { border: 1px dashed var(--line); border-radius: 7px; padding: 10px 12px; margin-bottom: 4px; display: grid; gap: 2px; font-size: 14px; }
+.dossier #impChemin { font: 12.5px var(--mono); word-break: break-all; }
+.coche { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); margin-top: 10px; }
+#impJournal { font: 12px/1.5 var(--mono); color: var(--muted); white-space: pre-line; margin-top: 6px; }
+#impJournal:empty { display: none; }
+#ppListe .film[hidden] { display: none; }
+#ppListe .film { margin-top: 6px; padding: 8px 10px; border-radius: 6px; background: var(--ink); display: grid; gap: 6px; }
+#ppListe .film .ligneB { align-items: center; } #ppListe .film input[type=text] { flex: 1 1 260px; min-width: 0; padding: 6px 8px; font-size: 13px; }
+#ppListe .film button { margin-top: 0; padding: 6px 12px; font-size: 13px; }
+#status { margin-top: 10px; font-size: 14px; min-height: 1.4em; }
+#status.err { color: var(--warn); } #status.ok { color: var(--ok); }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+li a { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px; color: var(--text); text-decoration: none; }
+li a:hover { border-color: var(--neon); }
+li span { color: var(--muted); font-size: 13px; }
+.tips { color: var(--muted); font-size: 13.5px; } .tips p { margin: 0 0 6px; max-width: 70ch; }
+@media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+fieldset { border: 0; margin: 16px 0 0; padding: 0; }
+legend { font-size: 13px; color: var(--muted); margin-bottom: 6px; padding: 0; }
+.choix { display: flex; flex-wrap: wrap; gap: 8px; }
+.choix label { display: flex; align-items: center; gap: 6px; flex-direction: row; color: var(--text); font-size: 14px; border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+.choix label:has(input:checked) { border-color: var(--neon); }
+.aide { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+button.sec { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+button.sec:hover { border-color: var(--muted); }
+#pick[hidden] { display: none; }
+#pick { margin-top: 10px; }
+#thumbs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 10px; }
+#thumbs img { width: 100%; border-radius: 3px; cursor: pointer; border: 2px solid transparent; display: block; }
+#thumbs img.on { border-color: var(--neon); }
+#grand { position: relative; margin-top: 8px; cursor: crosshair; }
+#grand img { width: 100%; display: block; border-radius: 5px; }
+#dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 3px solid #ff4fd8; border-radius: 50%; box-shadow: 0 0 0 2px #fff; pointer-events: none; }
+.outils { display: flex; gap: 10px; margin-bottom: 10px; }
+.outils input { flex: 1; }
+li.item { display: flex; gap: 8px; align-items: stretch; }
+li.item a, li.item .nolink { flex: 1; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px; color: var(--text); text-decoration: none; }
+li.item .nolink { color: var(--muted); }
+li.item button { margin: 0; padding: 6px 12px; font-weight: 500; }
+li.item button.del { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+li.item button.del:hover { color: var(--warn); border-color: var(--warn); }
+li.item button.oui { background: var(--warn); }
+li.item .conf { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--warn); }
+/* curseur de l'extrait */
+#plage[hidden], .apercu[hidden], #plage video[hidden], #plage iframe[hidden], #tete[hidden] { display: none; }
+#plage { margin-top: 14px; }
+.apercu { position: relative; background: #000; border-radius: 6px; overflow: hidden; aspect-ratio: 16 / 9; max-height: 340px; margin: 0 auto; }
+.apercu video, .apercu iframe { width: 100%; height: 100%; display: block; border: 0; object-fit: contain; }
+.apercu .t { position: absolute; left: 8px; bottom: 8px; font: 12.5px var(--mono); color: #fff; background: rgba(0, 0, 0, .55); padding: 2px 7px; border-radius: 4px; pointer-events: none; }
+.curseur { position: relative; height: 34px; margin-top: 10px; }
+.curseur .rail { position: absolute; left: 0; right: 0; top: 14px; height: 6px; border-radius: 3px; background: var(--line); }
+.curseur .sel { position: absolute; top: 0; height: 100%; background: var(--neon); border-radius: 3px; }
+.curseur #tete { position: absolute; top: -5px; width: 2px; height: 16px; margin-left: -1px; background: var(--text); }
+.curseur input[type="range"] { position: absolute; left: 0; top: 5px; width: 100%; height: 24px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; z-index: 2; }
+.curseur input[type="range"]::-webkit-slider-runnable-track { background: none; height: 24px; }
+.curseur input[type="range"]::-moz-range-track { background: none; }
+.curseur input[type="range"]::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; width: 16px; height: 24px; border-radius: 4px; background: var(--panel); border: 2px solid var(--neon); cursor: ew-resize; }
+.curseur input[type="range"]::-moz-range-thumb { pointer-events: auto; width: 12px; height: 20px; border-radius: 4px; background: var(--panel); border: 2px solid var(--neon); cursor: ew-resize; }
+.curseur input[type="range"]:focus-visible { outline: none; }
+.curseur input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.curseur input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.bornes { display: flex; justify-content: space-between; font: 12px var(--mono); color: var(--muted); }
+.plage-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.plage-actions button { margin: 0; padding: 7px 12px; }
+.plage-actions .aide { margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>video<span class="deux">2</span>drone</h1>
+    <p class="sub">D'un plan-séquence à une mission Litchi, sur ton ordinateur.</p>
+  
+    <nav class="modules" aria-label="Modules">
+      <a href="#trace" data-m="trace"><b>1 · Tracé</b><span>Créer un tracé 3D à partir d'une vidéo</span></a>
+      <a href="#carte" data-m="carte"><b>2 · Carte</b><span>Placer un tracé en 2D / 3D, lieux WebODM</span></a>
+      <a href="#postprod" data-m="postprod"><b>3 · Post-prod</b><span>Vols réels, vidéos du drone, vidéos 4 vues</span></a>
+    </nav>
+  </header>
+
+  <div class="module" id="m-trace">
+  <section>
+    <h2>Nouvelle analyse</h2>
+    <div id="drop" tabindex="0" role="button" aria-label="Choisir une vidéo"><b>Dépose une vidéo ici</b> ou clique pour la choisir<br><span id="fileName"></span></div>
+    <input type="file" id="file" accept="video/*" hidden>
+    <div class="or">ou</div>
+    <label>Lien d'une vidéo (YouTube…) dont tu as le droit de te servir
+      <input type="text" id="url" placeholder="https://www.youtube.com/watch?v=…">
+    </label>
+    <div id="plage" hidden>
+      <div class="apercu" id="apercuBox"><video id="apv" muted playsinline preload="auto"></video><iframe id="apyt" hidden allow="autoplay; encrypted-media" title="Aperçu de la vidéo en ligne"></iframe><span class="t" id="apt">0:00</span></div>
+      <div class="curseur">
+        <div class="rail"><div class="sel" id="sel"></div><div id="tete" hidden></div></div>
+        <input type="range" id="rDeb" min="0" max="1" step="0.1" value="0" aria-label="Début de l'extrait">
+        <input type="range" id="rFin" min="0" max="1" step="0.1" value="1" aria-label="Fin de l'extrait">
+      </div>
+      <div class="bornes"><span>0:00</span><span id="durTxt"></span></div>
+      <div class="plage-actions"><button class="sec" id="lireExtrait" type="button">▶ Voir l'extrait</button><span class="aide" id="plageTxt"></span></div>
+    </div>
+    <div class="grid">
+      <label>Début de l'extrait<input type="text" id="debut" placeholder="3:44"></label>
+      <label>Fin de l'extrait<input type="text" id="fin" placeholder="4:47"></label>
+      <label class="full">Nom de l'extrait (repris dans la visionneuse et le CSV)<input type="text" id="nom" placeholder="1917 — The Front Line"></label>
+    </div>
+    <fieldset>
+      <legend>Acteur à suivre pendant la scène</legend>
+      <div class="choix">
+        <label><input type="radio" name="acteur" value="auto" checked> Automatique</label>
+        <label><input type="radio" name="acteur" value="aucun"> Pas d'acteur</label>
+        <label><input type="radio" name="acteur" value="clic"> Je clique sur l'acteur</label>
+      </div>
+      <p class="aide" id="aideActeur">L'outil ne suit une personne que s'il en est sûr (présente plus de la moitié du plan, bien visible).</p>
+      <div id="pick" hidden>
+        <button class="sec" id="voir" type="button">Afficher des images de l'extrait</button>
+        <div id="thumbs"></div>
+        <div id="grand" hidden><img id="grandImg" alt="Image de l'extrait : clique sur l'acteur"><div id="dot" hidden></div></div>
+        <p class="aide" id="pickTxt"></p>
+      </div>
+    </fieldset>
+    <button id="go">Analyser</button>
+    <div id="status" role="status"></div>
+    <div id="log"></div>
+  </section>
+
+  <section>
+    <h2>Mes analyses</h2>
+    <div class="outils"><input type="text" id="cherche" placeholder="Rechercher un extrait…" aria-label="Rechercher une analyse"></div>
+    <ul id="liste"><li style="color:var(--muted)">Aucune analyse pour l'instant.</li></ul>
+  </section>
+
+  <section class="tips">
+    <h2>Pour de bons résultats</h2>
+    <p>Un seul plan, sans coupe ni ralenti, de 10 à 90 secondes. Sans zoom pendant le plan.</p>
+    <p>Si un acteur est suivi, l'outil passe en « suivi du sujet » : distances réelles d'après sa taille, et le drone le vise. S'il sort du cadre, il est repris à son retour.</p>
+    <p>Sans acteur, l'outil reconstruit le décor : sol, bâtiments (boîtes fixes) et voitures (boîtes qui bougent).</p>
+    <p>Compte 1 à 3 minutes d'analyse. Ensuite, la visionneuse s'ouvre ; règle le point de décollage puis télécharge le CSV pour Litchi.</p>
+  </section>
+  </div>
+
+  <div class="module" id="m-carte" hidden>
+  <section>
+    <h2>Tracés à placer</h2>
+    <p class="aide" style="margin-top:0">Ouvre la carte d'un tracé pour le placer au vrai endroit (2D et 3D, relief IGN, Google 3D, lieux 3D), vérifier les obstacles et exporter la mission Litchi.</p>
+    <ul id="carteListe"><li style="color:var(--muted)">Aucun tracé pour l'instant : crée-en un dans le module 1.</li></ul>
+  </section>
+
+  <section>
+    <h2>Lieux 3D</h2>
+    <p class="aide" style="margin-top:0">Maquettes réelles utilisées par les cartes (et pour les vidéos 4 vues). Un export WebODM géoréférencé se place tout seul sur la carte ; sinon, place-le dans une carte (Vérifier → Lieux 3D → Caler).</p>
+    <ul id="lieuxListe"></ul>
+    <div class="ligneB"><button class="sec" id="odmB" type="button">Importer un export WebODM (zip)</button><button class="sec" id="glbB" type="button">Ajouter une maquette (GLB, OBJ, PLY)</button></div>
+    <input type="file" id="odmF" accept=".zip" hidden><input type="file" id="glbF" accept=".glb,.obj,.ply" hidden>
+    <div id="lieuxEtat" role="status"></div>
+  </section>
+  </div>
+
+  <div class="module" id="m-postprod" hidden>
+  <section>
+    <h2>Vol réel</h2>
+    <p class="aide" style="margin-top:0">Charge le tracé du vol (KML), puis ajoute les vidéos du drone quand tu veux.</p>
+    <div class="ligneB"><button id="kmlB" type="button">1 · Charger le tracé de vol (KML)</button><button class="sec" id="vidB" type="button">2 · Ajouter des vidéos du drone</button><select id="volSel" hidden title="Vol"></select></div>
+    <input type="file" id="kmlF" accept=".kml" hidden><input type="file" id="vidF" accept="video/*,.mp4,.mov,.mkv,.avi,.mts" multiple hidden>
+    <div id="volEtat" role="status"></div>
+    <div id="volCarte"></div>
+    <details class="dossier"><summary>Dossier d'import automatique (glisser-déposer depuis l'explorateur)</summary>
+      <span id="impChemin">…</span>
+      <span class="aide">Glisses-y le KML et les vidéos du drone : ils sont chargés tout seuls, comme avec les boutons ci-dessus, tant que video2drone est ouvert.</span>
+      <div class="ligneB"><button class="sec" id="impOuvrir" type="button">Ouvrir le dossier</button></div>
+      <div id="impJournal"></div></details>
+    <div id="volCadre" hidden><p id="volCadreTxt"></p><div class="barre" role="progressbar" aria-label="Avancement de la vidéo 4 vues"><i id="volBarre"></i></div></div>
+    <iframe id="volFrame" title="Tournage de la vidéo 4 vues" aria-hidden="true" tabindex="-1"></iframe>
+  </section>
+
+  <section>
+    <h2>Vidéos 4 vues</h2>
+    <ul id="ppListe"><li style="color:var(--muted)">Aucun extrait travaillé pour l'instant.</li></ul>
+  </section>
+
+  <section>
+    <h2>Repartir de zéro</h2>
+    <p class="aide" style="margin-top:0">Retire tous les essais de post-prod (vols chargés, vidéos du drone rangées, vidéos 4 vues). Rien n'est effacé : tout part dans un dossier « corbeille » que tu peux ouvrir pour recharger tes vidéos. Les tracés, placements et missions exportées restent.</p>
+    <div class="ligneB"><button class="sec" id="razB" type="button">Retirer tous les essais</button><button class="sec" id="razOuvrir" type="button" hidden>Ouvrir le dossier des vidéos</button></div>
+    <div id="razEtat" role="status"></div>
+  </section>
+
+  </div>
+  <p class="pied">video2drone <span id="version"></span> · relief LiDAR HD © IGN (Etalab 2.0) · fonds de carte © IGN, Esri, OpenStreetMap</p>
+  <script>fetch("/api/version").then((r) => r.json()).then((j) => { document.getElementById("version").textContent = j.version; }).catch(() => {});</script>
+</main>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  let fichier = null, videoDeposee = null, choixClic = null, ANALYSES = [];
+  const drop = $("drop");
+  drop.addEventListener("click", () => $("file").click());
+  drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") $("file").click(); });
+  $("file").addEventListener("change", (e) => choisir(e.target.files[0]));
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); choisir(e.dataTransfer.files[0]); });
+  function choisir(f) {
+    if (!f) return; fichier = f; videoDeposee = null; razClic();
+    $("fileName").textContent = f.name + " (" + (f.size / 1e6).toFixed(0) + " Mo)";
+    if (!$("nom").value) $("nom").value = f.name.replace(/\.[^.]+$/, "");
+    if (!$("url").value.trim()) sourceFichier(f);
+  }
+  ["url", "debut", "fin"].forEach((id) => $(id).addEventListener("change", razClic));
+  function status(t, cls) { $("status").textContent = t; $("status").className = cls || ""; }
+  const mmss = (t) => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+
+  // ---------- curseur de l'extrait : bornes limitées à la durée de la vidéo, aperçu de l'image ----------
+  const P = { src: null, yt: null, lecture: false, finYt: null };
+  const rDeb = $("rDeb"), rFin = $("rFin"), apv = $("apv"), apyt = $("apyt");
+  const fmt = (t) => {                       // 65.3 → "1:05.3" ; 65 → "1:05" (format lu par le serveur)
+    const d = Math.round(Math.max(0, t) * 10), m = Math.floor(d / 600), r = d - m * 600;
+    return m + ":" + String(Math.floor(r / 10)).padStart(2, "0") + (r % 10 ? "." + (r % 10) : "");
+  };
+  const lire = (v) => {
+    v = String(v).trim().replace(",", ".").replace("m", ":").replace("s", "");
+    if (!v) return null;
+    let s = 0;
+    for (const p of v.split(":")) { const x = parseFloat(p); if (isNaN(x)) return null; s = s * 60 + x; }
+    return s;
+  };
+  function cacherPlage() { arreter(); $("plage").hidden = true; }
+  function montrerPlage(duree) {
+    const D = Math.floor(duree * 10) / 10;
+    rDeb.max = D; rFin.max = D;
+    let a = lire($("debut").value), b = lire($("fin").value);
+    if (a == null || a >= D) a = 0;
+    if (b == null || b > D || b <= a) b = Math.min(D, a + 30);
+    rDeb.value = a; rFin.value = b;
+    $("durTxt").textContent = fmt(D); $("plage").hidden = false;
+    majPlage(null, true);
+  }
+  function majPlage(source, ecrire) {
+    const D = +rDeb.max, ecart = Math.min(1, D / 2);
+    let a = +rDeb.value, b = +rFin.value;
+    if (b - a < ecart) {                      // au moins 1 s d'extrait : la poignée déplacée pousse l'autre
+      if (source === rDeb) { b = Math.min(D, a + ecart); a = b - ecart; } else { a = Math.max(0, b - ecart); b = a + ecart; }
+      rDeb.value = a; rFin.value = b; a = +rDeb.value; b = +rFin.value;
+    }
+    $("sel").style.left = (a / D * 100) + "%"; $("sel").style.width = ((b - a) / D * 100) + "%";
+    rDeb.style.zIndex = a > D * 0.9 ? 3 : 2;  // poignées collées en fin de vidéo : le début reste attrapable
+    if (ecrire) { $("debut").value = fmt(a); $("fin").value = fmt(b); }
+    const L = Math.round((b - a) * 10) / 10;
+    $("plageTxt").textContent = "Extrait " + fmt(a) + " → " + fmt(b) + " (" + L + " s) sur " + fmt(D)
+      + (L > 90 ? " · au-delà de 90 s, l'analyse est plus longue" : L < 5 ? " · un peu court pour une bonne analyse" : "");
+  }
+  [rDeb, rFin].forEach((r) => {
+    r.addEventListener("input", () => { arreter(); majPlage(r, true); voir(+r.value); });
+    r.addEventListener("change", razClic);   // l'acteur cliqué dépend des bornes
+  });
+  ["debut", "fin"].forEach((id) => $(id).addEventListener("change", () => {
+    if ($("plage").hidden) return;
+    const v = lire($(id).value); if (v == null) return;
+    const r = id === "debut" ? rDeb : rFin;
+    r.value = Math.min(Math.max(0, v), +r.max);   // une fin après la vidéo est ramenée à sa durée
+    majPlage(r, true); voir(+r.value);
+  }));
+  // aperçu d'un fichier : la vidéo locale, recalée sur la poignée déplacée (une recherche à la fois)
+  let cible = null, enCours = false;
+  function voir(t) {
+    $("apt").textContent = fmt(t);
+    if (P.yt) return ytSeek(t);
+    if (!apv.getAttribute("src")) return;
+    cible = t;
+    if (!enCours) { enCours = true; apv.currentTime = t; }
+  }
+  apv.addEventListener("seeked", () => {
+    enCours = false;
+    if (cible != null && Math.abs(apv.currentTime - cible) > 0.06) { const c = cible; cible = null; voir(c); } else cible = null;
+  });
+  function sourceFichier(f) {
+    arreter(); P.yt = null; apyt.hidden = true; apyt.src = "about:blank";
+    $("apercuBox").hidden = false; apv.hidden = false;
+    if (P.src) URL.revokeObjectURL(P.src);
+    P.src = URL.createObjectURL(f); apv.src = P.src;
+    apv.onloadedmetadata = () => { if (isFinite(apv.duration) && apv.duration > 0) { montrerPlage(apv.duration); voir(+rDeb.value); } };
+    apv.onerror = () => { cacherPlage(); status("Ce navigateur ne lit pas cette vidéo : indique le début et la fin à la main."); };
+  }
+  // aperçu d'un lien : durée lue par le serveur (sans téléchargement), image YouTube intégrée
+  function ytCmd(func, args) {
+    try { apyt.contentWindow.postMessage(JSON.stringify({ event: "command", func, args: args || [] }), "*"); } catch (e) {}
+  }
+  let ytT = null;
+  function ytSeek(t) {
+    clearTimeout(ytT);
+    ytT = setTimeout(() => { ytCmd("seekTo", [t, true]); setTimeout(() => { if (!P.lecture) ytCmd("pauseVideo"); }, 450); }, 200);
+  }
+  let tLien = null;
+  $("url").addEventListener("input", () => {
+    clearTimeout(tLien);
+    const url = $("url").value.trim();
+    if (!url) { if (fichier) sourceFichier(fichier); else cacherPlage(); return; }
+    if (/^https?:\/\/\S+\.\S+/.test(url)) tLien = setTimeout(() => sourceLien(url), 700);
+  });
+  async function sourceLien(url) {
+    arreter(); status("Lecture de la durée de la vidéo…");
+    try {
+      const r = await fetch("/api/infos?url=" + encodeURIComponent(url));
+      const j = await r.json();
+      if (!r.ok || !j.duree) throw new Error(j.erreur || "durée inconnue");
+      if ($("url").value.trim() !== url) return;      // le lien a changé entre-temps
+      if (j.titre && !$("nom").value) $("nom").value = j.titre;
+      apv.pause(); apv.removeAttribute("src"); apv.load(); apv.hidden = true;
+      P.yt = j.id || null; $("apercuBox").hidden = !P.yt; apyt.hidden = !P.yt;
+      if (P.yt) apyt.src = "https://www.youtube.com/embed/" + P.yt + "?enablejsapi=1&mute=1&controls=0&rel=0&playsinline=1&origin=" + encodeURIComponent(location.origin);
+      montrerPlage(j.duree); status("");
+    } catch (e) {
+      cacherPlage(); status("Durée de la vidéo introuvable (" + e.message + ") : indique le début et la fin à la main.");
+    }
+  }
+  // lecture de l'extrait choisi, pour vérifier ses bornes
+  $("lireExtrait").addEventListener("click", () => {
+    if (P.lecture) return arreter();
+    const a = +rDeb.value, b = +rFin.value;
+    P.lecture = true; $("lireExtrait").textContent = "■ Arrêter";
+    if (P.yt) { ytCmd("seekTo", [a, true]); ytCmd("playVideo"); P.finYt = setTimeout(arreter, (b - a) * 1000 + 600); return; }
+    cible = null; apv.currentTime = a; apv.play().catch(arreter); $("tete").hidden = false;
+  });
+  apv.addEventListener("timeupdate", () => {
+    if (!P.lecture) return;
+    const t = apv.currentTime;
+    $("apt").textContent = fmt(t); $("tete").style.left = (t / +rDeb.max * 100) + "%";
+    if (t >= +rFin.value) arreter();
+  });
+  apv.addEventListener("ended", arreter);
+  function arreter() {
+    if (!P.lecture) return;
+    P.lecture = false; clearTimeout(P.finYt);
+    if (P.yt) ytCmd("pauseVideo"); else apv.pause();
+    $("tete").hidden = true; $("lireExtrait").textContent = "▶ Voir l'extrait";
+  }
+
+  // ---------- acteur ----------
+  const acteurMode = () => document.querySelector('input[name="acteur"]:checked').value;
+  const AIDES = { auto: "L'outil ne suit une personne que s'il en est sûr (présente plus de la moitié du plan, bien visible).",
+                  aucun: "Aucune personne suivie : l'outil reconstruit le décor (sol, bâtiments, voitures).",
+                  clic: "Affiche des images de l'extrait, choisis-en une, puis clique sur l'acteur. S'il sort du cadre, il sera repris à son retour." };
+  document.querySelectorAll('input[name="acteur"]').forEach((r) => r.addEventListener("change", () => {
+    $("aideActeur").textContent = AIDES[acteurMode()]; $("pick").hidden = acteurMode() !== "clic";
+  }));
+  function razClic() { choixClic = null; $("thumbs").innerHTML = ""; $("grand").hidden = true; $("pickTxt").textContent = ""; }
+  async function videoServeur() {
+    if (!fichier || $("url").value.trim()) return null;
+    if (videoDeposee) return videoDeposee;
+    status("Copie de la vidéo dans le dossier de travail…");
+    const r = await fetch("/api/upload?nom=" + encodeURIComponent(fichier.name), { method: "POST", body: fichier });
+    videoDeposee = (await r.json()).video; return videoDeposee;
+  }
+  let tCourant = 0;
+  $("voir").addEventListener("click", async () => {
+    const url = $("url").value.trim();
+    if (!fichier && !url) return status("Choisis une vidéo ou colle un lien.", "err");
+    if (!$("fin").value.trim()) return status("Indique la fin de l'extrait (ex. 1:12).", "err");
+    $("voir").disabled = true; razClic();
+    try {
+      const video = await videoServeur();
+      status(url ? "Téléchargement de l'extrait et préparation des images…" : "Préparation des images…");
+      const r = await fetch("/api/apercu", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ video, url, debut: $("debut").value, fin: $("fin").value }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.erreur);
+      if (j.titre && !$("nom").value) $("nom").value = j.titre;
+      j.images.forEach((im, k) => {
+        const el = document.createElement("img"); el.src = im.src; el.alt = "Image à " + mmss(im.t); el.title = "+" + mmss(im.t);
+        el.addEventListener("click", () => montrer(el, im)); $("thumbs").appendChild(el);
+        if (k === 0) montrer(el, im);
+      });
+      status("Clique sur l'acteur dans la grande image.", "");
+    } catch (e) { status("Erreur : " + e.message, "err"); }
+    $("voir").disabled = false;
+  });
+  function montrer(el, im) {
+    $("thumbs").querySelectorAll("img").forEach((x) => x.classList.toggle("on", x === el));
+    $("grandImg").src = im.src; $("grand").hidden = false; tCourant = im.t;
+    $("dot").hidden = !(choixClic && choixClic.t === im.t);
+  }
+  $("grand").addEventListener("click", (e) => {
+    const r = $("grandImg").getBoundingClientRect();
+    const u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
+    choixClic = { u, v, t: tCourant };
+    Object.assign($("dot").style, { left: u * 100 + "%", top: v * 100 + "%" }); $("dot").hidden = false;
+    $("pickTxt").textContent = "Acteur choisi à +" + mmss(tCourant) + " dans l'extrait. Tu peux cliquer ailleurs pour corriger.";
+    status("");
+  });
+
+  // ---------- analyse ----------
+  $("go").addEventListener("click", async () => {
+    const url = $("url").value.trim();
+    if (!fichier && !url) return status("Choisis une vidéo ou colle un lien.", "err");
+    if (!$("fin").value.trim()) return status("Indique la fin de l'extrait (ex. 1:12).", "err");
+    let acteur = acteurMode();
+    if (acteur === "clic") {
+      if (!choixClic) return status("Clique d'abord sur l'acteur dans une image de l'extrait (ou choisis un autre mode).", "err");
+      acteur = choixClic.u.toFixed(3) + "," + choixClic.v.toFixed(3) + "@" + choixClic.t.toFixed(2);
+    }
+    $("go").disabled = true; $("log").textContent = ""; status("Préparation…");
+    try {
+      const video = await videoServeur();
+      const r = await fetch("/api/analyser", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ video, url, debut: $("debut").value, fin: $("fin").value, nom: $("nom").value, acteur }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.erreur);
+      status("Analyse en cours… (1 à 3 minutes)");
+      const t0 = Date.now();
+      const tick = async () => {
+        const e = await (await fetch("/api/etat?job=" + j.job)).json();
+        $("log").textContent = e.lignes.join("\n"); $("log").scrollTop = 1e9;
+        if (!e.fini) { status("Analyse en cours… " + Math.round((Date.now() - t0) / 1000) + " s"); return setTimeout(tick, 1500); }
+        $("go").disabled = false;
+        if (e.ok) { status("Terminé : ouverture de la visionneuse…", "ok"); liste(); setTimeout(() => (location.href = e.url), 900); }
+        else status("L'analyse n'a pas abouti : voir le détail ci-dessous.", "err");
+      };
+      tick();
+    } catch (e) { $("go").disabled = false; status("Erreur : " + e.message, "err"); }
+  });
+
+  // ---------- mes analyses : recherche et suppression ----------
+  const norm = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  function afficher() {
+    const q = norm($("cherche").value.trim()), ul = $("liste"); ul.innerHTML = "";
+    const l = ANALYSES.filter((a) => !q || norm(a.nom + " " + a.mode).includes(q));
+    if (!l.length) { ul.innerHTML = `<li style="color:var(--muted)">${ANALYSES.length ? "Aucune analyse ne correspond." : "Aucune analyse pour l'instant."}</li>`; return; }
+    l.forEach((a) => {
+      const li = document.createElement("li"); li.className = "item";
+      const lien = document.createElement(a.url ? "a" : "div"); lien.className = a.url ? "" : "nolink";
+      if (a.url) lien.href = a.url;
+      const b = document.createElement("b"); b.textContent = a.nom;
+      const sp = document.createElement("span"); sp.textContent = a.mode + " · " + a.date;
+      lien.append(b, sp);
+      const del = document.createElement("button"); del.className = "del"; del.textContent = "Supprimer";
+      del.setAttribute("aria-label", "Supprimer " + a.nom);
+      del.addEventListener("click", () => confirmer(li, del, a));
+      li.append(lien, del); ul.appendChild(li);
+    });
+  }
+  function confirmer(li, del, a) {
+    del.hidden = true;
+    const c = document.createElement("div"); c.className = "conf";
+    c.append("Supprimer définitivement ?");
+    const oui = document.createElement("button"); oui.className = "oui"; oui.textContent = "Oui";
+    const non = document.createElement("button"); non.className = "sec"; non.textContent = "Non";
+    non.addEventListener("click", () => { c.remove(); del.hidden = false; del.focus(); });
+    oui.addEventListener("click", async () => {
+      oui.disabled = true;
+      try {
+        const r = await fetch("/api/supprimer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: a.slug }) });
+        const j = await r.json(); if (!r.ok) throw new Error(j.erreur);
+        status("« " + a.nom + " » supprimée" + (j.video_supprimee ? " (et sa copie de la vidéo)." : "."), "ok"); liste();
+      } catch (e) { status("Suppression impossible : " + e.message, "err"); oui.disabled = false; }
+    });
+    c.append(oui, non); li.appendChild(c); non.focus();
+  }
+  $("cherche").addEventListener("input", afficher);
+  async function liste() {
+    try { ANALYSES = await (await fetch("/api/liste")).json(); afficher(); } catch (e) {}
+  }
+  liste();
+  // ---------- vols réels : journal KML + vidéos DJI → extraits reproduits → vidéos 4 vues
+  const volEtat = (t, cls) => { $("volEtat").textContent = t; $("volEtat").className = cls || ""; };
+  const lireRep = async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok || j.erreur) throw new Error(j.erreur || "le serveur n'est pas à jour : quitte video2drone puis relance-le"); return j; };
+  const mmV = (x) => String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(Math.floor(x % 60)).padStart(2, "0");
+  // 1 tracé de vol, puis des vidéos ajoutées quand on veut (rien n'est effacé ni recalculé)
+  const VOL = { liste: [], choisi: null };
+  const attendre = async (job, ligne) => {
+    let e;
+    for (;;) { await new Promise((ok) => setTimeout(ok, 1000)); e = await (await fetch("/api/etat?job=" + job, { cache: "no-store" })).json(); ligne((e.lignes || []).slice(-1)[0] || "…"); if (e.fini) return e; }
+  };
+  $("kmlB").addEventListener("click", () => $("kmlF").click());
+  $("vidB").addEventListener("click", () => { if (!VOL.choisi) return volEtat("Charge d'abord le tracé de vol (KML).", "err"); $("vidF").click(); });
+  $("volSel").addEventListener("change", () => { VOL.choisi = $("volSel").value; dessinerVol(); });
+  $("kmlF").addEventListener("change", async () => {
+    const f = $("kmlF").files[0]; $("kmlF").value = ""; if (!f) return;
+    bloquer(true);
+    try {
+      volEtat("Lecture du tracé de vol…");
+      const v = await lireRep(await fetch("/api/vol/kml?fichier=" + encodeURIComponent(f.name), { method: "POST", body: f }));
+      VOL.choisi = v.vol;
+      if (v.job) {
+        const e = await attendre(v.job, (t) => volEtat(t));
+        const n = (e.associations || []).length;
+        volEtat(n ? n + " extrait" + (n > 1 ? "s" : "") + " reconnu" + (n > 1 ? "s" : "") + " dans ce vol. Ajoute maintenant les vidéos du drone (bouton 2)." : "Aucun extrait reconnu : place d'abord les missions dans le module Carte, au bon endroit.", n ? "ok" : "err");
+      } else volEtat("Ce vol était déjà chargé : rien n'a été recalculé.", "ok");
+    } catch (err) { volEtat("Tracé refusé : " + err.message, "err"); }
+    bloquer(false); await chargerVols(); chargerPostprod();
+  });
+  $("vidF").addEventListener("change", async () => {
+    const fs = [...$("vidF").files]; $("vidF").value = ""; if (!fs.length) return;
+    bloquer(true); const jobs = [];
+    try {
+      for (let i = 0; i < fs.length; i++) {
+        volEtat("Envoi de la vidéo " + (i + 1) + "/" + fs.length + " : " + fs[i].name + " (" + Math.round(fs[i].size / 1e6) + " Mo)…");
+        const r = await lireRep(await fetch("/api/vol/video?vol=" + encodeURIComponent(VOL.choisi) + "&fichier=" + encodeURIComponent(fs[i].name), { method: "POST", body: fs[i] }));
+        if (r.job) jobs.push(r.job);
+        await chargerVols();
+      }
+      volEtat(fs.length + " vidéo" + (fs.length > 1 ? "s" : "") + " ajoutée" + (fs.length > 1 ? "s" : "") + ". Vérifie le passage de chacune ci-dessous.", "ok");
+      for (const jb of jobs) await attendre(jb, (t) => volEtat(t));
+      if (jobs.length) volEtat("Vidéos rangées ; les vidéos 4 vues des extraits déjà filmés sont refaites.", "ok");
+    } catch (err) { volEtat("Envoi impossible : " + err.message, "err"); }
+    bloquer(false); chargerVols(); chargerPostprod();
+  });
+  async function chargerVols() {
+    try { VOL.liste = await (await fetch("/api/vols", { cache: "no-store" })).json(); } catch (e) { VOL.liste = []; }
+    if (!VOL.liste.find((v) => v.vol === VOL.choisi)) VOL.choisi = VOL.liste.length ? VOL.liste[0].vol : null;
+    const sel = $("volSel"); sel.innerHTML = "";
+    VOL.liste.forEach((v) => { const o = el("option", null, "Vol du " + v.titre); o.value = v.vol; sel.appendChild(o); });
+    sel.value = VOL.choisi || ""; sel.hidden = VOL.liste.length < 2;
+    dessinerVol();
+  }
+  function dessinerVol() {
+    const box = $("volCarte"); box.innerHTML = "";
+    const v = VOL.liste.find((x) => x.vol === VOL.choisi); if (!v) return;
+    const h = el("h3", null, "Vol du " + v.titre + " "); h.appendChild(el("span", null, "· tracé " + v.nom + " · " + v.passages.length + " passage(s) filmé(s)")); box.appendChild(h);
+    const t = el("table"), th = el("tr");
+    ["Passage filmé", "Durée", "Extrait reconnu", "Vidéo du drone"].forEach((x) => th.appendChild(el("th", null, x))); t.appendChild(th);
+    v.passages.forEach((p) => {
+      const tr = el("tr");
+      tr.appendChild(el("td", null, mmV(p.debut))); tr.appendChild(el("td", null, Math.round(p.duree) + " s"));
+      tr.appendChild(el("td", p.extrait ? "" : "vide", p.extrait ? p.extrait.nom + " (" + fr2(p.extrait.ecart_m) + " m)" : (v.reconnu ? "—" : "recherche…")));
+      tr.appendChild(el("td", p.videos.length ? "" : "vide", p.videos.length ? p.videos.join(", ") : "—"));
+      t.appendChild(tr);
+    });
+    box.appendChild(t);
+    if (!v.videos.length) { box.appendChild(el("div", "aide", "Pas encore de vidéo du drone pour ce vol : bouton 2.")); return; }
+    const vs = el("div", "vids");
+    v.videos.forEach((x) => {
+      const d = el("div", "vid"); d.appendChild(el("b", null, x.fichier)); d.appendChild(el("span", "tag", x.duree ? Math.round(x.duree) + " s" : "durée ?"));
+      const s = el("select"); s.title = "Passage filmé de cette vidéo";
+      const o0 = el("option", null, "— passage inconnu —"); o0.value = ""; s.appendChild(o0);
+      const o1 = el("option", null, "non utilisée"); o1.value = "-1"; s.appendChild(o1);
+      v.passages.forEach((p) => { const o = el("option", null, mmV(p.debut) + " · " + Math.round(p.duree) + " s" + (p.extrait ? " · " + p.extrait.nom : "")); o.value = String(p.k); s.appendChild(o); });
+      s.value = x.passage == null ? "" : String(x.passage);
+      s.addEventListener("change", async () => {
+        if (s.value === "") return;
+        bloquer(true);
+        try {
+          const r = await lireRep(await fetch("/api/vol/attribuer", { method: "POST", body: JSON.stringify({ vol: v.vol, fichier: x.fichier, passage: +s.value }) }));
+          volEtat((r.lignes || []).slice(-1)[0] || "Passage enregistré.", "ok");
+          if (r.job) { await chargerVols(); await attendre(r.job, (t) => volEtat(t)); }
+        } catch (err) { volEtat("Impossible : " + err.message, "err"); }
+        bloquer(false); chargerVols(); chargerPostprod();
+      });
+      const tag = el("span", "tag", x.passage == null ? "à choisir" : x.manuel ? "choisi" : "auto");
+      const b = el("button", "sec", "Retirer"); b.type = "button";
+      b.addEventListener("click", async () => { await fetch("/api/vol/retirer_video", { method: "POST", body: JSON.stringify({ vol: v.vol, fichier: x.fichier }) }); chargerVols(); chargerPostprod(); });
+      d.append(s, tag, b); vs.appendChild(d);
+    });
+    box.appendChild(vs);
+  }
+  function monterAuto(a, et) {                   // page Carte de l'extrait dans un cadre visible (pas de ralenti du navigateur)
+    return new Promise((fini) => {
+      $("volCadre").hidden = false; $("volCadreTxt").textContent = "Vidéo 4 vues : « " + a.nom + " » — préparation…"; $("volBarre").style.width = "0";
+      const fr = $("volFrame");
+      const suivi = (m) => {                     // la carte tourne en cadre invisible et donne son avancement
+        if (!m.data || m.data.v2d !== "progres" || m.data.slug !== a.slug) return;
+        const t = String(m.data.texte || "").split("\n")[0]; et.textContent = t; $("volCadreTxt").textContent = "Vidéo 4 vues : « " + a.nom + " » — " + t;
+        if (m.data.part != null) $("volBarre").style.width = Math.round(100 * m.data.part) + "%";
+      };
+      window.addEventListener("message", suivi);
+      const limite = setTimeout(() => fin({ data: { v2d: "montage", slug: a.slug, ok: false, message: "trop long (45 min) : ouvre la page Carte de l'extrait" } }), 45 * 60000);
+      function fin(m) {
+        if (!m.data || m.data.v2d !== "montage" || m.data.slug !== a.slug) return;
+        window.removeEventListener("message", fin); window.removeEventListener("message", suivi); clearTimeout(limite);
+        et.textContent = m.data.ok ? "Vidéos prêtes :" : "Échec : " + (m.data.message || "").replace(/^Vidéo impossible : /, "");
+        (m.data.fichiers || []).forEach((u) => {
+          const l = document.createElement("a"); l.href = u; l.target = "_blank"; l.rel = "noopener";
+          l.textContent = /_telephone\.mp4$/.test(u) ? "▶ Téléphone (9:16)" : "▶ Ordinateur (16:9)"; et.appendChild(document.createElement("br")); et.appendChild(l);
+        });
+        $("volCadre").hidden = true; $("volFrame").src = "about:blank";
+        fini(!!m.data.ok);
+      }
+      window.addEventListener("message", fin);
+      fr.src = "/analyses/" + encodeURIComponent(a.slug) + "/carte/?montage=auto&v=" + Date.now();
+    });
+  }
+  // ---------- modules : 1 Tracé, 2 Carte, 3 Post-prod
+  const MODS = ["trace", "carte", "postprod"];
+  function montrer() {
+    const m = MODS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "trace";
+    MODS.forEach((k) => { $("m-" + k).hidden = k !== m; });
+    document.querySelectorAll(".modules a").forEach((a) => { if (a.dataset.m === m) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    if (m === "carte") { chargerCarte(); chargerLieux(); }
+    if (m === "postprod") { chargerPostprod(); chargerVols(); }
+  }
+  window.addEventListener("hashchange", montrer);
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const fr2 = (x) => String(Math.round(x * 10) / 10).replace(".", ",");
+
+  // module 2 : tracés et lieux 3D
+  async function chargerCarte() {
+    let L = []; try { L = await (await fetch("/api/liste", { cache: "no-store" })).json(); } catch (e) {}
+    const ul = $("carteListe"); ul.innerHTML = "";
+    L.filter((a) => a.url).forEach((a) => {
+      const li = el("li"), l = el("a"); l.href = "/analyses/" + encodeURIComponent(a.slug) + "/carte/";
+      const g = el("b", null, a.nom), d = el("span", "etat " + (a.place ? "ok" : ""), a.place ? "placé sur la carte ✓" : "à placer");
+      l.append(g, d); li.appendChild(l); ul.appendChild(li);
+    });
+    if (!ul.children.length) ul.appendChild(el("li", null, "Aucun tracé pour l'instant : crée-en un dans le module 1.")).style.color = "var(--muted)";
+  }
+  async function chargerLieux() {
+    let L = []; try { L = await (await fetch("/api/lieux", { cache: "no-store" })).json(); } catch (e) {}
+    const ul = $("lieuxListe"); ul.innerHTML = "";
+    L.forEach((l) => {
+      const li = el("li"); li.append(el("b", null, l.nom || l.slug), document.createElement("br"));
+      li.appendChild(el("span", "etat " + (l.a_caler ? "warn" : "ok"), (l.a_caler ? "à caler sur une carte" : "calé sur la carte ✓") + " · " + (l.format || "").toUpperCase()
+        + (l.taille ? " · " + Math.round(l.taille / 1e6) + " Mo" : "") + (l.visible === false ? " · masqué" : "")));
+      ul.appendChild(li);
+    });
+    if (!L.length) ul.appendChild(el("li", null, "Aucun lieu 3D.")).style.color = "var(--muted)";
+  }
+  const lieuxEtat = (t, c) => { $("lieuxEtat").textContent = t; $("lieuxEtat").className = c || ""; };
+  $("odmB").addEventListener("click", () => $("odmF").click());
+  $("glbB").addEventListener("click", () => $("glbF").click());
+  $("odmF").addEventListener("change", async () => {
+    const f = $("odmF").files[0]; $("odmF").value = ""; if (!f) return;
+    $("odmB").disabled = true;
+    try {
+      lieuxEtat("Envoi de l'export WebODM (" + Math.round(f.size / 1e6) + " Mo)…");
+      const j = await lireRep(await fetch("/api/lieux/webodm?fichier=" + encodeURIComponent(f.name), { method: "POST", body: f }));
+      let e;
+      for (;;) { await new Promise((ok) => setTimeout(ok, 1000)); e = await (await fetch("/api/etat?job=" + j.job, { cache: "no-store" })).json(); lieuxEtat((e.lignes || []).slice(-1)[0] || "…"); if (e.fini) break; }
+      if (!e.ok) throw new Error((e.lignes || []).slice(-1)[0] || "échec");
+      lieuxEtat("« " + (e.lieu && e.lieu.nom || "Lieu") + " » ajouté" + (e.lieu && e.lieu.a_caler ? " : place-le dans une carte (Vérifier → Lieux 3D → Caler)." : ", calé sur la carte."), "ok");
+    } catch (err) { lieuxEtat("Import impossible : " + err.message, "err"); }
+    $("odmB").disabled = false; chargerLieux();
+  });
+  $("glbF").addEventListener("change", async () => {
+    const f = $("glbF").files[0]; $("glbF").value = ""; if (!f) return;
+    try {
+      lieuxEtat("Envoi de la maquette…");
+      const l = await lireRep(await fetch("/api/lieux/ajouter?fichier=" + encodeURIComponent(f.name), { method: "POST", body: f }));
+      lieuxEtat("« " + (l.nom || f.name) + " » ajouté" + (l.a_caler ? " : place-le dans une carte (Vérifier → Lieux 3D → Caler)." : ", calé sur la carte."), "ok");
+    } catch (err) { lieuxEtat("Ajout impossible : " + err.message, "err"); }
+    chargerLieux();
+  });
+
+  // module 3 : post-prod
+  async function chargerPostprod() {
+    let L = []; try { L = await (await fetch("/api/postprod", { cache: "no-store" })).json(); } catch (e) {}
+    const ul = $("ppListe"); ul.innerHTML = "";
+    L.forEach((a) => {
+      const li = el("li"); li.dataset.slug = a.slug; li.appendChild(el("b", null, a.nom));
+      const inf = [];
+      if (a.lien && a.lien.passage) inf.push("passage " + mmV(a.lien.passage.debut) + " du vol");
+      else if (!a.journal) inf.push("pas de vol lié");
+      inf.push(a.reel ? "vidéo du drone ✓" : "pas de vidéo du drone");
+      if (a.videos.length && a.date) inf.push("fait le " + a.date);
+      li.appendChild(el("div", "pInfo", inf.join(" · ")));
+      if (!a.film) {
+        const lf = el("a", "warn", "Film d'origine manquant · le recharger"); lf.href = "#postprod";
+        const bf = blocFilm(a); bf.hidden = true;
+        lf.addEventListener("click", (ev) => { ev.preventDefault(); bf.hidden = !bf.hidden; });
+        const dl = el("div", "pInfo"); dl.appendChild(lf); li.append(dl, bf);
+      }
+      const act = el("div", "pAct"), et = el("div", "pEtat");
+      if (a.place) {
+        const b1 = el("button", a.videos.length ? "sec" : null, a.videos.length ? "Refilmer" : "Créer la vidéo"); b1.type = "button";
+        b1.title = "Filme la visionneuse et la vue drone sur la carte (maquettes + Google 3D), puis monte les 4 vues";
+        b1.addEventListener("click", async () => { bloquer(true); await monterAuto({ slug: a.slug, nom: a.nom }, et); bloquer(false); chargerPostprod(); });
+        act.appendChild(b1);
+        if (a.filme) {
+          const b2 = el("button", "sec", "Remonter"); b2.type = "button";
+          b2.title = "Reprend les vues déjà filmées : rapide (par ex. après l'import d'un vol ou d'une vidéo du drone)";
+          b2.addEventListener("click", () => remonter(a, et)); act.appendChild(b2);
+        }
+      } else {
+        const l = el("a", null, "Placer le tracé sur la carte →"); l.href = "/analyses/" + encodeURIComponent(a.slug) + "/carte/"; act.appendChild(l);
+      }
+      const br = el("button", "sec", "Retirer"); br.type = "button"; br.title = "Retire cet extrait de la post-prod (l'analyse est gardée)";
+      br.addEventListener("click", async () => {
+        if (br.dataset.ok !== "1") { br.dataset.ok = "1"; br.textContent = "Confirmer le retrait"; setTimeout(() => { br.dataset.ok = ""; br.textContent = "Retirer"; }, 4000); return; }
+        await fetch("/api/postprod/retirer", { method: "POST", body: JSON.stringify({ slug: a.slug }) }); chargerPostprod(); chargerVols();
+      });
+      a.videos.forEach((u) => { const l = el("a", null, /_telephone\.mp4$/.test(u) ? "▶ Téléphone (9:16)" : "▶ Ordinateur (16:9)"); l.href = u; l.target = "_blank"; l.rel = "noopener"; act.appendChild(l); });
+      act.appendChild(br); li.append(act, et); ul.appendChild(li);
+    });
+    if (!L.length) ul.appendChild(el("li", null, "Aucun extrait travaillé pour l'instant : charge un vol ci-dessus.")).style.color = "var(--muted)";
+  }
+  const bloquer = (on) => document.querySelectorAll("#ppListe button, #kmlB, #vidB, #volCarte button, #volCarte select").forEach((b) => { b.disabled = on; });
+  async function remonter(a, et) {
+    bloquer(true);
+    try {
+      const j = await lireRep(await fetch("/api/montage/lancer", { method: "POST", body: JSON.stringify({ slug: a.slug, reprendre: true }) }));
+      let e;
+      for (;;) { await new Promise((ok) => setTimeout(ok, 1000)); e = await (await fetch("/api/etat?job=" + j.job, { cache: "no-store" })).json(); et.textContent = (e.lignes || []).slice(-1)[0] || "…"; if (e.fini) break; }
+      et.textContent = e.ok ? "Vidéos prêtes." : "Échec : " + ((e.lignes || []).slice(-1)[0] || "").replace(/^erreur : /, "");
+    } catch (err) { et.textContent = "Échec : " + err.message; }
+    bloquer(false); if (et.textContent === "Vidéos prêtes.") chargerPostprod();
+  }
+
+  // film d'origine manquant : retéléchargé par le lien, ou fichier choisi (film entier ou extrait seul)
+  function blocFilm(a) {
+    const b = el("div", "film"), et = el("div", "pEtat");
+    b.appendChild(el("span", "warn", "Film d'origine manquant" + (a.source && a.source.debut != null ? " (extrait " + mmV(a.source.debut) + "–" + mmV(a.source.fin) + ")" : "") + " : la vidéo 4 vues se fait quand même, avec un panneau à sa place."));
+    const l = el("div", "ligneB"), url = el("input"); url.type = "text"; url.placeholder = "Lien de la vidéo (YouTube…)"; url.value = (a.source && a.source.url) || "";
+    const bl = el("button", "sec", "Télécharger"), bf = el("button", "sec", "Choisir le fichier"), inp = el("input"); inp.type = "file"; inp.accept = "video/*"; inp.hidden = true;
+    bl.type = bf.type = "button";
+    const suivre = async (rep) => {
+      bloquer(true);
+      try {
+        const j = await lireRep(await rep); let e;
+        for (;;) { await new Promise((ok) => setTimeout(ok, 1000)); e = await (await fetch("/api/etat?job=" + j.job, { cache: "no-store" })).json(); et.textContent = (e.lignes || []).slice(-1)[0] || "…"; if (e.fini) break; }
+        if (!e.ok) throw new Error(((e.lignes || []).slice(-1)[0] || "").replace(/^erreur : /, ""));
+        et.textContent = "Film rechargé. Remonte la vidéo pour l'y ajouter.";
+        setTimeout(chargerPostprod, 1500);
+      } catch (err) { et.textContent = "Échec : " + err.message; }
+      bloquer(false);
+    };
+    bl.addEventListener("click", () => suivre(fetch("/api/film/lien", { method: "POST", body: JSON.stringify({ slug: a.slug, url: url.value.trim() }) })));
+    bf.addEventListener("click", () => inp.click());
+    inp.addEventListener("change", () => { const f = inp.files[0]; inp.value = ""; if (!f) return; et.textContent = "Envoi de « " + f.name + " » (" + Math.round(f.size / 1e6) + " Mo)…";
+      suivre(fetch("/api/film/fichier?slug=" + encodeURIComponent(a.slug) + "&fichier=" + encodeURIComponent(f.name), { method: "POST", body: f })); });
+    l.append(url, bl, bf, inp); b.append(l, el("span", "aide", "Fichier : le film entier (l'extrait y sera coupé) ou l'extrait seul."), et);
+    return b;
+  }
+  // dossier d'import surveillé : état, et tournage automatique des nouveaux extraits quand cette page est ouverte
+  const IMP = { occupe: false, dernier: "" };
+  $("impOuvrir").addEventListener("click", () => fetch("/api/import/ouvrir", { method: "POST", body: "{}" }).catch(() => {}));
+  async function suivreImport() {
+    let e; try { e = await (await fetch("/api/import", { cache: "no-store" })).json(); } catch (x) { return; }
+    $("impChemin").textContent = e.dossier || "";
+    const j = (e.lignes || []).slice(-6).join("\n");
+    if (j !== IMP.dernier) { $("impJournal").textContent = j; if (IMP.dernier && !$("m-postprod").hidden) { chargerPostprod(); chargerVols(); } IMP.dernier = j; }
+  }
+  setInterval(suivreImport, 5000); suivreImport();
+  /* remise à zéro de la post-prod (tout part dans la corbeille) */
+  (() => {
+    const b = document.getElementById("razB"), o = document.getElementById("razOuvrir"), e = document.getElementById("razEtat"); let dos = "";
+    b.addEventListener("click", async () => {
+      if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Confirmer : tout retirer"; setTimeout(() => { b.dataset.ok = ""; b.textContent = "Retirer tous les essais"; }, 4000); return; }
+      b.dataset.ok = ""; b.textContent = "Retirer tous les essais"; b.disabled = true; e.textContent = "…";
+      try {
+        const r = await fetch("/api/postprod/reinitialiser", { method: "POST", body: "{}" }); const j = await r.json();
+        if (j.erreur) { e.textContent = j.erreur; return; }
+        dos = j.videos; o.hidden = false;
+        e.textContent = `Fait : ${j.extraits} montage(s), ${j.vols} vol(s) et ${j.nb_videos} vidéo(s) mis de côté dans ${j.dossier}. Recharge le KML puis les vidéos avec les boutons 1 et 2.`;
+        chargerPostprod();
+        chargerVols();
+      } catch (x) { e.textContent = "Échec : " + x.message; } finally { b.disabled = false; }
+    });
+    o.addEventListener("click", () => fetch("/api/dossier/ouvrir", { method: "POST", body: JSON.stringify({ dossier: dos }) }));
+  })();
+  montrer();
+})();
+
+</script>
+</body>
+</html>

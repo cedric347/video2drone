@@ -1,0 +1,71 @@
+/* video2drone — thème commun (accueil, visionneuse, carte).
+   Chargé après les styles de chaque page : il ne fait que redéfinir couleurs, typographie et quelques détails.
+   Graphite et ambre, comme un instrument de bord ; angles nets, filets fins, chiffres alignés. */
+
+html:root {
+  --ink: #111214; --bg: #111214; --panel: #17191c; --line: #2a2d31; --text: #e6e4df; --muted: #8d9196;
+  --accent: #e8a33a; --neon: #e8a33a; --cyan: #e8a33a; --warn: #e5674a; --ok: #6cbf8f;
+  --trace: #ffc93c; --plat: #6c7076;
+  --display: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+  --body: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font: var(--body);
+  --mono: "Cascadia Mono", ui-monospace, Consolas, "SF Mono", monospace;
+  /* scène 3D de la visionneuse */
+  --c-scene: #0f1012; --c-grid1: #2b2e33; --c-grid2: #1b1d20; --c-path0: #6d5525; --c-path1: #f0b24a; --c-frustum: #565b61;
+  --c-wp: #e6e4df; --c-warn: #e5674a; --c-vol: #7d8288; --c-volEdge: #a3a8ae; --c-obst: #e5674a; --c-obstEdge: #f08a70;
+  --c-road: #24262a; --c-side: #1c1e21; --c-lane: #4a4e53; --c-car: #6aa8d8; --c-carFixed: #6c7076;
+  --c-subject: #59c3b4; --c-other: #6c7076; --c-accent: #f0b24a; --c-muted: #8d9196; --c-line: #2a2d31; --c-text: #e6e4df;
+  color-scheme: dark;
+}
+
+html, body { -webkit-font-smoothing: antialiased; }
+::selection { background: rgba(232, 163, 58, .35); }
+
+/* titres : police de signalétique, capitales espacées pour les intitulés */
+h1 { font-family: var(--display) !important; font-weight: 600 !important; letter-spacing: .02em; }
+h2, legend, figcaption, .couches label, th { font-family: var(--display); }
+h2 { text-transform: uppercase; letter-spacing: .09em; font-size: 13px !important; font-weight: 600 !important; color: var(--muted); }
+h1 .deux { color: var(--accent); }
+h1 em { font-style: normal; color: inherit !important; font-weight: inherit !important; }
+
+/* blocs : filets fins, angles presque droits, pas d'ombres */
+section, .drawer, .compare, .timeline, header, .couches, .dossier, li a, li.item a, li.item .nolink,
+.modules a, #volListe li, input, select, textarea, button, .choix label, #log, .apercu { border-radius: 3px !important; }
+section { box-shadow: none; }
+.drawer { box-shadow: -1px 0 0 var(--line) !important; }
+
+/* boutons : ambre plein, texte sombre ; secondaires au filet */
+button { color: #141414; background: var(--accent); letter-spacing: .01em; }
+button:hover:not(:disabled) { filter: brightness(1.08); }
+button.sec, button.del, .sec { color: var(--text) !important; background: transparent !important; border: 1px solid var(--line) !important; }
+button.sec:hover, button.del:hover { border-color: var(--muted) !important; }
+li.item button.oui { color: #141414; }
+
+/* champs */
+input[type="text"], input[type="number"], input[type="search"], select, textarea {
+  background: #0c0d0f !important; color: var(--text) !important; border: 1px solid var(--line) !important; }
+input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+
+/* nombres alignés partout où l'on lit des mesures */
+.readout, .stats, .stat b, table, #log, .t, output { font-variant-numeric: tabular-nums; }
+
+/* accueil : navigation des modules */
+.modules a b { font-family: var(--display); font-weight: 600; letter-spacing: .03em; }
+.modules a[aria-current="page"] { border-color: var(--accent) !important; box-shadow: inset 0 -2px 0 var(--accent) !important; }
+
+/* visionneuse : en-tête et légende */
+header { border-radius: 0 !important; }
+.legend { font-family: var(--display); letter-spacing: .02em; }
+.back { font-family: var(--display); }
+
+/* carte : contrôles Leaflet accordés au thème sombre */
+.leaflet-container { background: #0f1012; font-family: var(--body); }
+.leaflet-bar a, .leaflet-control-layers { background: #17191c !important; color: var(--text) !important; border-color: var(--line) !important; }
+.leaflet-control-attribution { background: rgba(17, 18, 20, .75) !important; color: var(--muted) !important; }
+.leaflet-control-attribution a { color: var(--text) !important; }
+#retourMenu { background: #17191c !important; color: var(--text) !important; border-color: var(--line) !important; border-radius: 3px !important; }
+
+/* pied de page discret */
+.pied { color: var(--muted); font-size: 12px; text-align: center; font-family: var(--display); letter-spacing: .04em; }
+.pied a { color: var(--muted); }
+#bouton3d { background: #17191c !important; color: var(--text) !important; border: 1px solid var(--line) !important; border-radius: 3px !important; font-family: var(--display); }

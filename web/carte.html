@@ -1,0 +1,2159 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carte — video2drone</title>
+<link rel="stylesheet" href="/web/lib/leaflet/leaflet.css">
+<style>
+/* même style sobre que l'accueil et la visionneuse */
+:root {
+  --ink: #f4f4f1; --panel: #ffffff; --line: #e1e0db; --text: #1d1d1b; --muted: #6f6e69;
+  --accent: #2f6bc4; --warn: #b26b12; --ok: #2f7d55; --trace: #ffc93c; --plat: #9a9993;
+  --body: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #161616; --panel: #1e1e1e; --line: #2f2f2e; --text: #e9e9e6; --muted: #9c9b96; --accent: #78a6ec; --warn: #e0a24a; --ok: #6fc398; --plat: #6b6a66; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--ink); color: var(--text); font: 14px/1.45 var(--body); }
+body { display: grid; grid-template-columns: 1fr 352px; }
+#zone { position: relative; height: 100vh; min-width: 0; }
+#carte { height: 100%; background: #2b2b2a; position: relative; z-index: 0; }
+#vue3d { position: absolute; inset: 0; z-index: 820; background: #c3d6e8; }
+#retourMenu { position: absolute; z-index: 830; left: 10px; top: 10px; background: #fff; color: #1d1d1b; border: 2px solid rgba(0, 0, 0, .25); border-radius: 5px; padding: 5px 10px; font: 600 13px var(--body); text-decoration: none; }
+#retourMenu:hover { background: #f2f2f2; }
+.leaflet-top.leaflet-left { top: 40px; }
+.barre3d, #outils3d, #conseil3d { margin-top: 40px; }
+#vue3d[hidden], #bouton3d[hidden] { display: none; }
+#c3d { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.barre3d { position: absolute; left: 12px; top: 12px; display: flex; gap: 10px; align-items: center; }
+.barre3d span { font-size: 12.5px; background: rgba(255, 255, 255, .85); color: #1d1d1b; padding: 3px 8px; border-radius: 4px; }
+.barre3d small { display: block; color: #555; }
+.barre3d select { font: 13px var(--body); border-radius: 5px; padding: 5px 6px; border: 1px solid #ccc; background: #fff; color: #1d1d1b; }
+#outils3d { position: absolute; left: 12px; top: 60px; display: flex; flex-direction: column; gap: 4px; background: rgba(255, 255, 255, .93); border-radius: 8px; padding: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.18); width: 168px; }
+#outils3d button { display: flex; align-items: center; gap: 8px; background: transparent; color: #1d1d1b; border: 1px solid transparent; border-radius: 6px; padding: 6px 8px; font: 500 13.5px var(--body); text-align: left; cursor: pointer; }
+#outils3d button:hover { background: #eef2f7; }
+#outils3d button[aria-pressed="true"] { background: #ffc93c; border-color: #e5b02a; }
+#outils3d button .ic { width: 20px; text-align: center; font-size: 16px; }
+#outils3d button kbd { margin-left: auto; font: 11px var(--body); color: #777; border: 1px solid #ccc; border-radius: 3px; padding: 0 4px; }
+#outils3d hr { border: 0; border-top: 1px solid #ddd; margin: 3px 0; }
+#conseil3d { position: absolute; left: 192px; top: 60px; max-width: 360px; font-size: 13px; background: rgba(29, 29, 27, .82); color: #fff; padding: 7px 10px; border-radius: 6px; line-height: 1.45; pointer-events: none; }
+#valeur3d { position: absolute; pointer-events: none; background: #1d1d1b; color: #ffc93c; font: 600 13px var(--body); padding: 3px 8px; border-radius: 4px; transform: translate(14px, -28px); white-space: nowrap; }
+#valeur3d[hidden], #conseil3d[hidden] { display: none; }
+#attribGoogle { position: absolute; right: 10px; bottom: 6px; font-size: 11px; color: #fff; text-shadow: 0 0 3px #000; pointer-events: none; }
+#blocGoogle input { width: 100%; box-sizing: border-box; font: 13px var(--body); padding: 6px; border: 1px solid #ccc; border-radius: 5px; margin: 4px 0; }
+#bouton3d { position: absolute; z-index: 810; left: 10px; top: 124px; background: #fff; color: #1d1d1b; border: 2px solid rgba(0, 0, 0, .25); padding: 6px 9px; font-weight: 700; }
+
+aside { height: 100vh; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); }
+
+header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 16px 10px; }
+.nav { display: flex; gap: 14px; font-size: 13px; }
+.nav a { color: var(--muted); text-decoration: none; } .nav a:hover { color: var(--text); }
+aside { display: flex; flex-direction: column; }
+.etapes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 10px; }
+.etapes button { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 6px 0; font-weight: 500; font-size: 12px; position: relative; white-space: nowrap; }
+.etapes button b { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--line); color: var(--text); font-size: 11px; margin-right: 3px; }
+.etapes button[aria-selected="true"] { color: var(--text); border-color: var(--accent); }
+.etapes button[aria-selected="true"] b { background: var(--accent); color: #fff; }
+.etapes button.fait b { background: var(--ok); color: #fff; }
+#pastille { position: absolute; top: -4px; right: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--warn); border: 2px solid var(--panel); }
+#pastille.danger { background: #d9483b; }
+#pastille[hidden] { display: none; }
+.onglet { flex: 1; }
+.onglet[hidden] { display: none; }
+footer.actions { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 10px 16px 12px; z-index: 2; }
+footer .options { display: flex; gap: 16px; }
+#pre { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 1.2em; }
+.choix3d { display: grid; gap: 2px; }
+h1 { font-size: 15px; font-weight: 600; margin: 6px 0 0; overflow-wrap: anywhere; }
+section { padding: 12px 16px 14px; border-bottom: 1px solid var(--line); }
+h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 8px; }
+label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+label:first-of-type { margin-top: 0; }
+input[type="text"], input[type="number"] { font: 14px var(--body); color: var(--text); background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; min-width: 0; }
+input[type="number"] { font-family: var(--mono); font-size: 13px; }
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button { font: 600 13px var(--body); color: #fff; background: var(--accent); border: 0; border-radius: 6px; padding: 8px 12px; cursor: pointer; }
+button.sec { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+button.sec:hover { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.ligne { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.ligne > * { flex: 1; }
+.reglage { display: grid; grid-template-columns: 1fr 74px 16px; gap: 8px; align-items: center; }
+.reglage span { color: var(--muted); font-size: 12px; }
+input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+ul.lieux { list-style: none; padding: 0; margin: 0; }
+ul.lieux li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+ul.lieux li.vide { font-size: 13px; color: var(--muted); }
+ul.lieux .coche { margin-top: 0; }
+ul.lieux .lInfo { display: block; font-size: 12px; color: var(--muted); margin: 2px 0 0 22px; }
+ul.lieux .ligne { margin-top: 6px; }
+ul.lieux .ligne button { padding: 5px 9px; font-size: 12px; }
+.lCal { margin-top: 6px; padding: 8px; background: var(--ink); border-radius: 6px; }
+.lCal .trois { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.lCal .trois label { margin-top: 8px; }
+.lieuNom { display: inline-block; transform: translate(-50%, -50%); background: rgba(232, 131, 58, .92); color: #fff; font: 600 11px var(--body, sans-serif); padding: 2px 6px; border-radius: 4px; white-space: nowrap; pointer-events: none; }
+.aide { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; }
+.aide.warn { color: var(--warn); }
+canvas { display: block; width: 100%; background: var(--ink); border: 1px solid var(--line); border-radius: 6px; }
+.vues { display: grid; gap: 6px; }
+.legende { display: flex; gap: 12px; font-size: 12px; color: var(--muted); flex-wrap: wrap; margin-top: 6px; }
+.legende i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: 13px; }
+dt { color: var(--muted); } dd { margin: 0; font-family: var(--mono); font-size: 12.5px; text-align: right; }
+ul.alertes { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; font-size: 12.5px; }
+ul.alertes li { padding: 6px 8px; border-radius: 5px; border-left: 3px solid var(--muted); background: var(--ink); }
+ul.alertes li.attention { border-color: var(--warn); }
+ul.alertes li.ok { border-color: var(--ok); }
+.coche { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); margin-top: 6px; }
+#resultat:empty { display: none; }
+#resultat { margin-top: 10px; font-size: 13px; }
+#mEtat { margin-top: 8px; font-size: 13px; white-space: pre-line; }
+#mEtat:empty { display: none; }
+#mEtat.err { color: #d9483b; }
+#mEtat a { display: block; margin-top: 6px; color: var(--accent); font-weight: 600; }
+input[type="file"].fichier { font: 13px var(--body); color: var(--text); }
+#etat { font-size: 12px; color: var(--muted); min-height: 1.3em; margin-top: 6px; }
+/* sur la carte */
+#consigne { position: absolute; z-index: 800; left: 50%; top: 12px; transform: translateX(-50%); background: rgba(20, 20, 20, .82); color: #fff;
+  padding: 7px 14px; border-radius: 6px; font-size: 13.5px; pointer-events: none; white-space: nowrap; }
+#consigne[hidden] { display: none; }
+.poignee { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #fff; color: #1d1d1b;
+  border: 2px solid #1d1d1b; font: 700 15px/1 var(--body); box-shadow: 0 1px 4px rgba(0, 0, 0, .5); cursor: grab; user-select: none; touch-action: none; }
+.poignee.depart { background: #2f9e5b; color: #fff; border-color: #fff; cursor: move; }
+.poignee.fin { width: 14px; height: 14px; border-radius: 3px; background: #d9483b; border-color: #fff; cursor: default; }
+.poignee:active { cursor: grabbing; }
+.leaflet-container { font-family: var(--body); }
+.leaflet-interactive.saisie { cursor: move; }
+@media (max-width: 760px) { body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; } #zone { height: 55vh; } aside { height: auto; border-left: 0; } .vue { width: 46vw; } }
+/* test du vol */
+#lecteur { position: absolute; z-index: 850; left: 12px; right: 12px; bottom: 26px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  background: rgba(20, 20, 20, .88); color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+#lecteur[hidden], #vues [hidden] { display: none; }
+#lecteur button { background: #fff; color: #1d1d1b; padding: 5px 10px; min-width: 36px; }
+#lecteur button.bascule { background: transparent; color: #fff; border: 1px solid #777; font-weight: 500; }
+#lecteur button.bascule[aria-pressed="true"] { background: #ffc93c; color: #1d1d1b; border-color: #ffc93c; }
+.vue { cursor: zoom-in; pointer-events: auto; } .vue.grand { width: min(46vw, 760px); cursor: zoom-out; }
+.aide3d { pointer-events: none; position: absolute; left: 12px; top: 54px; font-size: 12.5px; background: rgba(255, 255, 255, .88); color: #1d1d1b; padding: 6px 9px; border-radius: 5px; line-height: 1.6; }
+.aide3d i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin: 0 3px 0 4px; }
+#lecteur input[type="range"] { flex: 1; min-width: 120px; accent-color: #ffc93c; }
+#lecteur select { font: 13px var(--body); border-radius: 5px; padding: 4px; }
+#lTxt { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+#lInfo { color: #cfcfca; font-size: 12.5px; white-space: nowrap; }
+#vues { position: absolute; z-index: 840; right: 12px; bottom: 86px; display: flex; gap: 8px; align-items: flex-end; pointer-events: none; }
+.vue { width: 384px; aspect-ratio: 16 / 9; background: #111; border-radius: 6px; overflow: hidden; position: relative; box-shadow: 0 2px 10px rgba(0, 0, 0, .45); }
+.vue canvas, .vue video { width: 100%; height: 100%; display: block; object-fit: contain; }
+.vue .etiquette { position: absolute; left: 6px; top: 5px; font-size: 11.5px; background: rgba(0, 0, 0, .55); color: #fff; padding: 1px 6px; border-radius: 3px; }
+.drone { width: 30px; height: 30px; display: grid; place-items: center; }
+.drone svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
+</style>
+</head>
+<body>
+<div id="zone">
+<a id="retourMenu" href="/#carte" title="Retour au module Carte">← Menu</a>
+<div id="carte" role="application" aria-label="Carte : place le tracé du drone"></div>
+<div id="consigne" hidden>Clique sur la carte à l'endroit du décollage</div>
+<button id="bouton3d" title="Vue 3D (relief, tracé)">3D</button>
+<div id="vue3d" hidden><canvas id="c3d" aria-label="Vue 3D du tracé"></canvas><div class="barre3d"><button class="sec" id="ferme3d" style="background:#fff">Carte 2D ✕</button><button id="test3d">▶ Tester avec le film</button><select id="rendu3d" aria-label="Décor 3D"><option value="google">Google 3D (bâtiments détaillés)</option><option value="mix">Mixte LiDAR (IGN)</option><option value="surface">Photo en relief (IGN)</option><option value="nuage">Points LiDAR (IGN)</option></select><span id="info3d"></span></div>
+<div id="outils3d" role="toolbar" aria-label="Outils de la vue 3D">
+  <button data-outil="regarder" aria-pressed="true"><span class="ic">👁</span>Regarder<kbd>V</kbd></button>
+  <hr>
+  <button data-outil="deplacer" aria-pressed="false"><span class="ic">✥</span>Déplacer<kbd>D</kbd></button>
+  <button data-outil="hauteur" aria-pressed="false"><span class="ic">↕</span>Hauteur<kbd>H</kbd></button>
+  <button data-outil="tourner" aria-pressed="false"><span class="ic">⟳</span>Orienter<kbd>O</kbd></button>
+  <button data-outil="taille" aria-pressed="false"><span class="ic">⤢</span>Taille<kbd>T</kbd></button>
+  <button data-outil="pente" aria-pressed="false"><span class="ic">⟋</span>Pente<kbd>P</kbd></button>
+  <hr>
+  <button id="recentrer3d"><span class="ic">⌖</span>Recentrer<kbd>R</kbd></button>
+  <button id="annuler3d" disabled><span class="ic">↶</span>Annuler<kbd>Ctrl+Z</kbd></button>
+</div>
+<div id="conseil3d"></div><div id="valeur3d" hidden></div><div id="attribGoogle" hidden></div></div>
+<div id="vues"><div class="vue" id="vueVid" hidden><video id="video" muted playsinline preload="auto"></video><span class="etiquette">Film (extrait d'origine)</span></div>
+  <div class="vue" id="vueCam" hidden><canvas id="cam"></canvas><span class="etiquette" id="camTxt">Caméra du drone</span></div></div>
+<div id="lecteur" hidden>
+  <button id="lPlay" aria-label="Lecture">▶</button>
+  <input type="range" id="lTemps" min="0" max="1" step="0.05" value="0" aria-label="Moment du vol">
+  <span id="lTxt">0,0 / 0,0 s</span>
+  <select id="lVit" aria-label="Vitesse de lecture"><option value="0.5">×0,5</option><option value="1" selected>×1 (réel)</option><option value="2">×2</option><option value="4">×4</option></select>
+  <span id="lInfo"></span>
+  <button id="lCam" class="bascule" aria-pressed="true">Caméra</button><button id="lVid" class="bascule" aria-pressed="false">Film</button><button id="lOri" class="bascule" aria-pressed="true" title="Orientation de la vue caméra">Visée du film</button>
+  <button id="lFermer" aria-label="Fermer le test">✕</button>
+</div>
+</div>
+<aside>
+  <header>
+    <nav class="nav"><a id="lienVis" href="../viewer/">Visionneuse 3D</a></nav>
+    <h1 id="titre">Chargement…</h1>
+    <div class="etapes" role="tablist" aria-label="Étapes">
+      <button role="tab" data-onglet="placer" aria-selected="true"><b>1</b> Placer</button>
+      <button role="tab" data-onglet="ajuster" aria-selected="false"><b>2</b> Ajuster</button>
+      <button role="tab" data-onglet="verifier" aria-selected="false"><b>3</b> Vérifier<i id="pastille" hidden></i></button>
+      <button role="tab" data-onglet="exporter" aria-selected="false"><b>4</b> Exporter</button>
+    </div>
+  </header>
+
+  <div class="onglet" id="o-placer" role="tabpanel">
+    <section>
+      <h2>Où décoller ?</h2>
+      <p class="aide" id="aidePlace" style="margin:0 0 8px">Clique sur la carte à l'endroit du décollage, ou cherche un lieu.</p>
+      <div class="ligne" style="margin-top:0"><input type="text" id="adresse" placeholder="Adresse ou lieu…" aria-label="Rechercher une adresse"><button class="sec" id="chercher" style="flex:0 0 auto">Chercher</button></div>
+      <label>Ou colle des coordonnées (Google Maps : clic droit sur le lieu)<input type="text" id="coords" placeholder="43.6108, 3.8767" spellcheck="false"></label>
+      <div class="ligne"><button class="sec" id="maPos">Ma position</button><button class="sec" id="ici">Au centre de la carte</button></div>
+      <p class="aide">Ensuite, glisse le point vert <b>D</b> ou le tracé lui-même pour le déplacer.</p>
+    </section>
+  </div>
+
+  <div class="onglet" id="o-ajuster" role="tabpanel" hidden>
+    <section>
+      <h2>Orientation</h2>
+      <div class="reglage"><input type="range" id="rCap" min="-180" max="180" step="1" aria-label="Orientation"><input type="number" id="nCap" step="1" aria-label="Orientation en degrés"><span>°</span></div>
+      <p class="aide">Ou tourne la poignée ↻ (Maj : pas de 5°).</p>
+    </section>
+    <section>
+      <h2>Hauteur du tracé</h2>
+      <div class="reglage"><input type="range" id="rHau" min="-30" max="120" step="0.5" aria-label="Monter ou descendre le tracé"><input type="number" id="nHau" step="0.5" min="-100" max="300" aria-label="Décalage de hauteur en mètres"><span>m</span></div>
+      <p class="aide">Monte (+) ou descend (−) tout le tracé. En 3D : outil ↕ Hauteur.</p>
+    </section>
+    <section>
+      <h2>Taille</h2>
+      <div class="reglage"><input type="range" id="rEch" min="-1.3" max="1.7" step="0.005" aria-label="Taille"><input type="number" id="nEch" step="0.01" min="0.05" max="50" aria-label="Facteur de taille"><span>×</span></div>
+      <label>Hauteur réelle du point le plus haut (m)
+        <div class="ligne" style="margin-top:0"><input type="number" id="hMax" step="0.5" min="1" placeholder="ex. 25"><button class="sec" id="caler" style="flex:0 0 auto">Caler</button></div>
+      </label>
+      <p class="aide">Ou tire la poignée ⤢ au bout du tracé.</p>
+    </section>
+    <section>
+      <h2>Inclinaison</h2>
+      <label>Avant / arrière (+ : l'avant monte)
+        <div class="reglage"><input type="range" id="rInc" min="-45" max="45" step="0.5"><input type="number" id="nInc" step="0.5" min="-60" max="60" aria-label="Inclinaison avant arrière en degrés"><span>°</span></div></label>
+      <label>Gauche / droite (+ : la droite monte)
+        <div class="reglage"><input type="range" id="rDev" min="-45" max="45" step="0.5"><input type="number" id="nDev" step="0.5" min="-60" max="60" aria-label="Inclinaison gauche droite en degrés"><span>°</span></div></label>
+      <div class="ligne"><button class="sec" id="aPlat">Remettre à plat</button></div>
+      <p class="aide">L'avant, c'est la direction de la poignée ↻. La caméra bascule avec le tracé : elle vise toujours la même chose.</p>
+    </section>
+    <section>
+      <h2>Profil</h2>
+      <div class="vues"><canvas id="cote" height="150" aria-label="Vue de côté du tracé"></canvas><canvas id="face" height="96" aria-label="Vue de face du tracé"></canvas></div>
+      <div class="legende"><span><i style="background:var(--trace)"></i>tracé</span><span><i style="background:var(--plat)"></i>sans inclinaison</span><span><i style="background:var(--warn)"></i>hauteur mini</span></div>
+      <label>Hauteur minimale de vol (m)<input type="number" id="altMin" step="0.5" min="0" max="120" style="max-width:110px"></label>
+    </section>
+  </div>
+
+  <div class="onglet" id="o-verifier" role="tabpanel" hidden>
+    <section>
+      <h2>Contrôles du vol</h2>
+      <dl id="stats"></dl>
+      <ul class="alertes" id="alertes"></ul>
+    </section>
+    <section>
+      <h2>Relief réel et obstacles</h2>
+      <dl id="rStats"></dl>
+      <ul class="alertes" id="rAlertes"></ul>
+      <p class="aide" id="rEtat">Le relief se charge tout seul dès que le départ est placé (France seulement).</p>
+      <div class="ligne"><button class="sec" id="relief">Recharger le relief</button></div>
+    </section>
+    <section id="sLieux">
+      <h2>Lieux 3D</h2>
+      <ul class="lieux" id="lieux"></ul>
+      <div class="ligne"><button class="sec" id="lAjout">Ajouter une maquette (GLB, OBJ, PLY)</button><input type="file" id="lFichier" accept=".glb,.obj,.ply" hidden></div>
+      <div class="ligne"><button class="sec" id="lOdm">Importer un export WebODM (zip)</button><input type="file" id="lOdmF" accept=".zip" hidden></div>
+      <p class="aide" id="lEtat">Maquettes de lieux réels calées sur la carte : elles s'affichent en 3D et dans la vue caméra, et comptent comme obstacles.</p>
+    </section>
+    <section>
+      <h2>Affichage 3D</h2>
+      <div class="choix3d">
+        <label class="coche"><input type="radio" name="rendu" value="google"> Google 3D photoréaliste : bâtiments et arbres détaillés (clé Google)</label>
+        <label class="coche"><input type="radio" name="rendu" value="mix" checked> Mixte : sol et bâtiments en photo 3D, arbres en points LiDAR</label>
+        <label class="coche"><input type="radio" name="rendu" value="surface"> Photo en relief</label>
+        <label class="coche"><input type="radio" name="rendu" value="nuage"> Nuage de points LiDAR seul</label>
+      </div>
+      <div id="blocGoogle" hidden>
+        <input id="cleGoogle" type="password" autocomplete="off" placeholder="Clé API Google (Map Tiles API)" aria-label="Clé API Google">
+        <div class="ligne" style="margin-top:2px"><button class="sec" id="okGoogle">Enregistrer la clé</button><button class="sec" id="testGoogle">Tester la clé</button></div>
+        <p class="aide" id="etatGoogle" style="font-weight:600"></p>
+        <p class="aide">À créer une seule fois sur console.cloud.google.com : nouveau projet → activer « Map Tiles API » → Identifiants → Créer une clé API (un compte de facturation est demandé ; l'usage personnel reste dans le quota gratuit mensuel). La clé reste dans ce navigateur. Les obstacles restent calculés avec le LiDAR IGN.</p>
+      </div>
+      <label class="coche"><input type="checkbox" id="cDecor" checked> Décor de l'analyse (sujet, et volumes si pas de relief)</label>
+      <label class="coche"><input type="checkbox" id="cVisee" checked> Direction de la caméra sur la carte</label>
+      <p class="aide">LiDAR HD et BD TOPO © IGN, licence Etalab 2.0.</p>
+    </section>
+  </div>
+
+  <div class="onglet" id="o-exporter" role="tabpanel" hidden>
+    <section>
+      <h2>Mission Litchi</h2>
+      <div class="ligne" style="margin-top:0"><button id="exCsv">Télécharger la mission (CSV)</button></div>
+      <div id="resultat"></div>
+      <p class="aide">Dans Litchi : importe le CSV, puis Heading Mode = Custom, Path Mode = Curved Turns.</p>
+    </section>
+    <section>
+      <h2>Post-prod</h2>
+      <p class="aide" style="margin-top:0">Vidéos 4 vues avec ton vol réel (journal KML, vidéos du drone) : module Post-prod de l'accueil.</p>
+      <div class="ligne"><button class="sec" id="versPostprod">Ouvrir la post-prod</button></div>
+    </section>
+    <section id="sMontage" hidden>
+      <h2>Vidéo 4 vues</h2>
+      <p class="aide" style="margin-top:0">Plan d'origine, reconstitution dans la visionneuse 3D, vue drone sur la carte avec le décor affiché (lieux 3D, Google 3D, LiDAR) et ton vol réel, synchronisés. Deux fichiers : ordinateur (16:9) et téléphone (9:16). La visionneuse est filmée avec le dernier cadrage que tu y as réglé ; la vue drone suit la visée choisie (film ou drone).</p>
+      <label>Vidéo du vol réel<input type="file" id="mReel" class="fichier" accept="video/*,.mp4,.mov,.mkv,.avi,.mts"></label>
+      <div class="ligne"><button class="sec" id="mJournalB">Importer le journal du vol (KML)</button><input type="file" id="mJournalF" accept=".kml" hidden></div>
+      <p class="aide" id="mJournal">Facultatif : le KML d'Airdata (« Camera » ou « Video Only ») ou de DJI. Il dit quand la vidéo a été filmée et où était le drone : la synchro devient bien plus sûre.</p>
+      <label>Seconde de la vidéo réelle où démarre la mission (vide = automatique)<input type="text" id="mDebut" placeholder="automatique" inputmode="decimal"></label>
+      <div class="ligne"><button id="mLancer">Créer les vidéos</button><button class="sec" id="mRefaire" title="Reprend les images déjà filmées et la vidéo du vol déjà envoyée : utile après une erreur de montage, ou pour corriger la seconde de départ.">Refaire le montage seul</button></div>
+      <div id="mEtat" aria-live="polite"></div>
+    </section>
+    <section>
+      <h2>Autres formats</h2>
+      <div class="ligne" style="margin-top:0"><button class="sec" id="exKml">Tracé pour Google Earth (KML)</button></div>
+    </section>
+  </div>
+
+  <footer class="actions">
+    <div class="ligne" style="margin-top:0"><button id="tester">▶ Tester le vol</button><button class="sec" id="b3d" style="flex:0 0 auto">Vue 3D</button></div>
+    <div class="options"><label class="coche"><input type="checkbox" id="cCam" checked> Vue caméra</label><label class="coche"><input type="checkbox" id="cVid"> Film à côté</label></div>
+    <div id="pre" aria-live="polite"></div>
+    <div id="etat" role="status"></div>
+  </footer>
+</aside>
+
+<script src="/web/lib/leaflet/leaflet.js"></script>
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const R = 6378137, RAD = Math.PI / 180;
+  const SLUG = decodeURIComponent((location.pathname.match(/\/analyses\/([^/]+)\/carte/) || [])[1] || "");
+  const DATA = "/analyses/" + encodeURIComponent(SLUG) + "/viewer/data/";
+  const DEFAUT = [43.6108, 3.8767];
+  const fr = (x, d) => (x == null || !isFinite(x)) ? "—" : x.toFixed(d == null ? 1 : d).replace(".", ",");
+  const wrap = (a) => ((a + 180) % 360 + 360) % 360 - 180;
+
+  // ---------------------------------------------------------------- calculs (identiques à moteur/carte_placement.py)
+  function rotation(k, deg) {
+    const n = Math.hypot(k[0], k[1], k[2]), x = k[0] / n, y = k[1] / n, z = k[2] / n, a = deg * RAD, s = Math.sin(a), c = 1 - Math.cos(a);
+    return [[1 + c * (-y * y - z * z), -s * z + c * x * y, s * y + c * x * z],
+            [s * z + c * x * y, 1 + c * (-x * x - z * z), -s * x + c * y * z],
+            [-s * y + c * x * z, s * x + c * y * z, 1 + c * (-x * x - y * y)]];
+  }
+  const mul = (A, B) => A.map((r) => [0, 1, 2].map((j) => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
+  const app = (M, v) => [M[0][0] * v[0] + M[0][1] * v[1] + M[0][2] * v[2], M[1][0] * v[0] + M[1][1] * v[1] + M[1][2] * v[2], M[2][0] * v[0] + M[2][1] * v[1] + M[2][2] * v[2]];
+  function axePrincipal(P) {
+    let best = 0, k = 0;
+    for (let i = 0; i < P.length; i++) { const d = Math.hypot(P[i][0] - P[0][0], P[i][1] - P[0][1]); if (d > best) { best = d; k = i; } }
+    return best < 1e-6 ? [0, 1] : [(P[k][0] - P[0][0]) / best, (P[k][1] - P[0][1]) / best];
+  }
+  // Renvoie une fonction qui place un point (est, nord, haut) de l'analyse : bascule → taille → orientation.
+  // Coordonnées de sortie : mètres depuis le point de départ au sol (est, nord, hauteur).
+  function placeur(r) {
+    const a = AXE, avant = [a[0], a[1], 0], droite = [a[1], -a[0], 0], P0 = TR.P[0];
+    const M = mul(rotation(avant, -r.devers), rotation(droite, r.inclinaison));
+    const th = r.cap * RAD, c = Math.cos(th), s = Math.sin(th), k = r.echelle;
+    const pos = (p) => {
+      const q = app(M, [p[0] - P0[0], p[1] - P0[1], p[2] - P0[2]]);
+      const x = q[0] * k, y = q[1] * k, z = (q[2] + P0[2]) * k + (r.hauteur || 0);
+      return [x * c + y * s, -x * s + y * c, z];
+    };
+    const visee = (h, p, ro) => {      // cap, inclinaison et roulis de la caméra après la bascule
+      const hr = h * RAD, pr = p * RAD, rr = (ro || 0) * RAD;
+      const f0 = [Math.sin(hr) * Math.cos(pr), Math.cos(hr) * Math.cos(pr), Math.sin(pr)], d0 = [Math.cos(hr), -Math.sin(hr), 0];
+      const u0 = [d0[1] * f0[2] - d0[2] * f0[1], d0[2] * f0[0] - d0[0] * f0[2], d0[0] * f0[1] - d0[1] * f0[0]];
+      const f = app(M, f0), d = app(M, [0, 1, 2].map((i) => Math.cos(rr) * d0[i] + Math.sin(rr) * u0[i]));
+      const hz = Math.hypot(f[0], f[1]), cl = (v) => Math.max(-1, Math.min(1, v));
+      return [(hz > 1e-3 ? Math.atan2(f[0], f[1]) / RAD : h) + r.cap, Math.asin(cl(f[2])) / RAD, Math.asin(cl(d[2])) / RAD];
+    };
+    return { pos, visee, M };
+  }
+  function transformer(r) {
+    const pl = placeur(r);
+    return { P: TR.P.map(pl.pos), V: TR.P.map((_, i) => pl.visee(TR.cap[i], TR.nac[i], TR.rol[i])) };
+  }
+  const versLatLon = (x, y) => [S.lat + y / R / RAD, S.lon + x / (R * Math.cos(S.lat * RAD)) / RAD];
+  const versMetres = (ll) => [(ll.lng - S.lon) * RAD * R * Math.cos(S.lat * RAD), (ll.lat - S.lat) * RAD * R];
+
+  // ---------------------------------------------------------------- état
+  let TR = null, AXE = [0, 1], META = {}, SCENE = {}, RES = null, PLAT = null;
+  const S = { lat: DEFAUT[0], lon: DEFAUT[1], place: false, echelle: 1, cap: 0, inclinaison: 0, devers: 0, altmin: 2, fond: "recent", decor: true, visee: true, rendu: "mix", hauteur: 0, camfilm: true };
+  const reglages = () => ({ echelle: S.echelle, cap: S.cap, inclinaison: S.inclinaison, devers: S.devers, hauteur: S.hauteur });
+  const TEST = { sim: null, t: 0, joue: false, f: 1, fin: 0, cle: null, dernier: null };
+
+  // ---------------------------------------------------------------- carte
+  const wmts = (couche, fmt) => "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=" + couche +
+    "&STYLE=normal&TILEMATRIXSET=PM&FORMAT=" + fmt + "&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
+  const FONDS = {
+    recent: L.tileLayer("/api/tuile?f=recent&z={z}&x={x}&y={y}", { maxNativeZoom: 19, maxZoom: 21, attribution: "Photo la plus récente : IGN (express 2026, 2025, 2024, BD ORTHO), sinon Esri" }),
+    satellite: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { maxNativeZoom: 19, maxZoom: 21, attribution: "Imagerie © Esri" }),
+    ign: L.tileLayer(wmts("ORTHOIMAGERY.ORTHOPHOTOS", "image/jpeg"), { maxNativeZoom: 19, maxZoom: 21, attribution: "Photo © IGN" }),
+    plan: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxNativeZoom: 19, maxZoom: 21, attribution: "© OpenStreetMap" }),
+  };
+  const NOMS = { recent: "Photo la plus récente", satellite: "Satellite Esri (monde)", ign: "Photo IGN (BD ORTHO)", plan: "Plan" };
+  const DRONES = L.tileLayer(wmts("TRANSPORTS.DRONES.RESTRICTIONS", "image/png"), { maxNativeZoom: 15, maxZoom: 21, opacity: 0.55, attribution: "Restrictions drones © DGAC / IGN" });
+  const map = L.map("carte", { zoomControl: true, maxZoom: 21 }).setView(DEFAUT, 17);
+  const fonds = {}; Object.keys(FONDS).forEach((k) => (fonds[NOMS[k]] = FONDS[k]));
+  L.control.layers(fonds, { "Zones drones (France)": DRONES }, { position: "topright" }).addTo(map);
+  L.control.scale({ imperial: false, position: "bottomleft" }).addTo(map);
+  { let ok = 0, ko = 0;                          // serveur pas encore relancé : la photo récente ne répond pas → satellite Esri
+    FONDS.recent.on("tileload", () => ok++);
+    FONDS.recent.on("tileerror", () => { if (++ko === 6 && !ok && map.hasLayer(FONDS.recent)) { map.removeLayer(FONDS.recent); FONDS.satellite.addTo(map); S.fond = "satellite"; etat("Photo récente indisponible : relance video2drone pour l'avoir."); } });
+  }
+  map.on("baselayerchange", (e) => { S.fond = Object.keys(NOMS).find((k) => NOMS[k] === e.name) || "satellite"; sauver(); });
+
+  const gDecor = L.layerGroup().addTo(map), gVisee = L.layerGroup().addTo(map);
+  const axeLigne = L.polyline([], { color: "#fff", weight: 1.5, dashArray: "4 5", opacity: 0.9, interactive: false }).addTo(map);
+  const contour = L.polyline([], { color: "#000", weight: 9, opacity: 0.35, className: "saisie", bubblingMouseEvents: false }).addTo(map);
+  const ligne = L.polyline([], { color: "#ffc93c", weight: 3.5, opacity: 1, interactive: false }).addTo(map);
+  const secondes = L.layerGroup().addTo(map);
+  const icone = (cls, txt) => L.divIcon({ className: "", html: '<div class="poignee ' + cls + '">' + txt + "</div>", iconSize: [28, 28], iconAnchor: [14, 14] });
+  const mDepart = L.marker(DEFAUT, { icon: icone("depart", "D"), keyboard: false, title: "Départ : décolle ici (glisser pour déplacer)" }).addTo(map);
+  const mFin = L.marker(DEFAUT, { icon: L.divIcon({ className: "", html: '<div class="poignee fin"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }), interactive: false, keyboard: false }).addTo(map);
+  const mRot = L.marker(DEFAUT, { icon: icone("", "↻"), keyboard: false, title: "Orientation (Maj : par 5°)" }).addTo(map);
+  const mEch = L.marker(DEFAUT, { icon: icone("", "⤢"), keyboard: false, title: "Taille" }).addTo(map);
+
+  // poignées : glisser à la souris ou au doigt, sans déplacer la carte
+  function poignee(el, debut, bouge) {
+    el.addEventListener("pointerdown", (ev) => {
+      if (ev.button > 0) return;
+      ev.preventDefault(); ev.stopPropagation(); map.dragging.disable();
+      const ll = (e) => map.mouseEventToLatLng(e);
+      const ctx = debut(ll(ev));
+      const mv = (e) => { e.preventDefault(); bouge(ll(e), e, ctx); };
+      const fin = () => { window.removeEventListener("pointermove", mv); map.dragging.enable(); majChamps(); sauver(); };
+      window.addEventListener("pointermove", mv);
+      window.addEventListener("pointerup", fin, { once: true }); window.addEventListener("pointercancel", fin, { once: true });
+    });
+  }
+  const deplacer = (ll) => ({ ll, lat: S.lat, lon: S.lon });
+  const suit = (ll, e, c) => { S.place = true; S.lat = c.lat + ll.lat - c.ll.lat; S.lon = c.lon + ll.lng - c.ll.lng; dessiner(); };
+  poignee(mDepart.getElement(), deplacer, suit);
+  poignee(contour.getElement(), deplacer, suit);
+  poignee(mRot.getElement(), () => ({}), (ll, e) => {
+    const m = versMetres(ll); let c = wrap(Math.atan2(m[0], m[1]) / RAD - Math.atan2(AXE[0], AXE[1]) / RAD);
+    S.cap = e.shiftKey ? Math.round(c / 5) * 5 : Math.round(c * 10) / 10; dessiner();
+  });
+  poignee(mEch.getElement(), (ll) => ({ d: Math.hypot(...versMetres(ll)), e: S.echelle }), (ll, e, c) => {
+    S.echelle = Math.min(50, Math.max(0.05, c.e * Math.hypot(...versMetres(ll)) / Math.max(c.d, 0.01))); dessiner();
+  });
+  map.on("click", (e) => { if (!S.place && TR) { S.lat = e.latlng.lat; S.lon = e.latlng.lng; S.place = true; dessinerMaintenant(); cadrer(true); majChamps(); sauver(); onglet("ajuster"); } });
+  // cadre la carte sur le tracé (si petit=true : seulement s'il paraît minuscule ou sort de l'écran)
+  function cadrer(petit) {
+    const b = L.latLngBounds(RES.P.map((q) => versLatLon(q[0], q[1]))).extend(versLatLon(0, 0));
+    const a = map.latLngToContainerPoint(b.getSouthWest()), c = map.latLngToContainerPoint(b.getNorthEast());
+    if (!petit || Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) < 220 || !map.getBounds().contains(b)) map.fitBounds(b.pad(0.35), { maxZoom: 20 });
+  }
+  let zoomEnCours = false;
+  map.on("zoomstart", () => (zoomEnCours = true));
+  map.on("zoomend", () => { zoomEnCours = false; if (TR) dessiner(); });
+  map.on("move", () => { if (!S.place && TR && !zoomEnCours) { const c = map.getCenter(); S.lat = c.lat; S.lon = c.lng; dessiner(); } });
+  const allerA = (ll, z) => { map.setView(ll, z); if (!S.place && TR) { S.lat = ll[0]; S.lon = ll[1]; dessiner(); } };
+
+  // ---------------------------------------------------------------- dessin
+  let rafPrevu = false;
+  function dessiner() {
+    if (rafPrevu) return; rafPrevu = true;
+    requestAnimationFrame(() => { rafPrevu = false; dessinerMaintenant(); });
+  }
+  function dessinerMaintenant() {
+    if (!TR) return;
+    if (TEST.sim && TEST.cle !== cleMission()) testPerime();
+    RES = transformer(reglages());
+    PLAT = transformer(Object.assign(reglages(), { inclinaison: 0, devers: 0 }));
+    const P = RES.P, ll = P.map((p) => versLatLon(p[0], p[1]));
+    contour.setLatLngs(ll); ligne.setLatLngs(ll);
+    const op = S.place ? 1 : 0.8;
+    ligne.setStyle({ opacity: op }); contour.setStyle({ opacity: S.place ? 0.35 : 0.15 });
+    mDepart.setLatLng(versLatLon(0, 0)); mFin.setLatLng(ll[ll.length - 1]);
+    // poignées : ↻ dans l'axe « avant », au-delà du tracé ; ⤢ sur le point le plus éloigné
+    let k = 0, dmax = 0;
+    P.forEach((p, i) => { const d = Math.hypot(p[0], p[1]); if (d > dmax) { dmax = d; k = i; } });
+    const mpp = 40075016 * Math.cos(S.lat * RAD) / Math.pow(2, map.getZoom() + 8);
+    const petit = dmax / mpp < 90;            // tracé petit à l'écran : pas de points, traits ni poignées (ils le masqueraient)
+    const b = Math.atan2(AXE[0], AXE[1]) + S.cap * RAD, dr = dmax * 1.35 + 1;
+    const pr = versLatLon(Math.sin(b) * dr, Math.cos(b) * dr);
+    mRot.setLatLng(pr); axeLigne.setLatLngs(S.place && !petit ? [versLatLon(0, 0), pr] : []);
+    mEch.setLatLng(versLatLon(P[k][0], P[k][1]));
+    [mRot, mEch].forEach((m) => (m.getElement().style.display = S.place && !petit && !TEST.sim ? "" : "none"));
+    $("consigne").hidden = S.place;
+    // un point par seconde, et la direction de la caméra
+    secondes.clearLayers(); gVisee.clearLayers();
+    const lv = Math.max(1, 0.1 * dmax);
+    let prochain = petit ? Infinity : 0;
+    for (let i = 0; i < P.length; i++) {
+      if (TR.t[i] - TR.t[0] + 1e-6 < prochain && (i < P.length - 1 || petit)) continue;
+      prochain += 1;
+      L.circleMarker(ll[i], { radius: 2.6, color: "#000", weight: 1, fillColor: "#fff", fillOpacity: op, opacity: op * 0.6, interactive: false }).addTo(secondes);
+      if (S.visee) {
+        const h = RES.V[i][0] * RAD, f = Math.max(0.25, Math.cos(RES.V[i][1] * RAD));   // plus court si la caméra plonge
+        L.polyline([ll[i], versLatLon(P[i][0] + Math.sin(h) * lv * f, P[i][1] + Math.cos(h) * lv * f)],
+          { color: "#fff", weight: 1.6, opacity: 0.85 * op, interactive: false }).addTo(gVisee);
+      }
+    }
+    dessinerDecor();
+    dessinerProfils();
+    controles();
+    majChamps(true);
+    OBST = obstaclesLieux(RES.P, RL.meta ? obstacles(RES.P) : null); dessinerObstacles(); majPastille();   // + lieux 3D
+    if (TEST.sim) { dessinerWp(); placerTest(); }
+    majVues3D(); precharger(); majPre();
+  }
+  function dessinerDecor() {
+    gDecor.clearLayers();
+    if (!S.decor) return;
+    const pl = placeur(reglages());
+    (RL.meta ? [] : SCENE.volumes || []).forEach((v) => {     // volumes tirés du film : sans objet sur le vrai relief
+      const az = (v.az || 0) * RAD, ca = Math.cos(az), sa = Math.sin(az), a2 = (v.across || 1) / 2, l2 = (v.along || 1) / 2;
+      const coins = [[-a2, -l2], [a2, -l2], [a2, l2], [-a2, l2]].map(([x, y]) => {
+        const p = pl.pos([v.e + x * ca + y * sa, v.n - x * sa + y * ca, v.z0 || 0]); return versLatLon(p[0], p[1]);
+      });
+      const bat = v.kind === "building", h = ((v.z1 || 0) - (v.z0 || 0)) * S.echelle;
+      L.polygon(coins, { color: bat ? "#e9e9e6" : "#e0a24a", weight: 1.2, fillOpacity: bat ? 0.18 : 0.12, dashArray: bat ? null : "3 3", interactive: true })
+        .bindTooltip((bat ? "Bâtiment" : "Obstacle") + " de l'analyse, ≈ " + fr(h, 0) + " m de haut", { sticky: true }).addTo(gDecor);
+    });
+    (SCENE.mobiles || []).forEach((m) => {
+      const pts = (m.track || []).map((q) => { const p = pl.pos([q.e, q.n, 0]); return versLatLon(p[0], p[1]); });
+      if (pts.length > 1) L.polyline(pts, { color: m.color || "#ff4fd8", weight: m.subject ? 2.5 : 1.5, dashArray: "6 5", opacity: 0.9 })
+        .bindTooltip(m.name || "Objet mobile", { sticky: true }).addTo(gDecor);
+    });
+  }
+
+  // ---------------------------------------------------------------- profils (même échelle en largeur et en hauteur)
+  function profil(cv, axe, titre) {
+    const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = +(cv.dataset.h || (cv.dataset.h = cv.getAttribute("height")));   // hauteur d'origine : cv.height change avec l'échelle de l'écran
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px";
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(n).trim();
+    const proj = (P) => P.map((p) => [p[0] * axe[0] + p[1] * axe[1], p[2]]);
+    const A = proj(RES.P), B = proj(PLAT.P);
+    let x0 = 0, x1 = 0, z0 = 0, z1 = S.altmin;
+    A.concat(B).forEach(([x, z]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); });
+    const m = 14, sc = Math.min((W - 2 * m) / Math.max(x1 - x0, 1e-3), (H - 2 * m - 10) / Math.max(z1 - z0, 1e-3));
+    const ox = m + ((W - 2 * m) - (x1 - x0) * sc) / 2 - x0 * sc, oz = H - m - ((H - 2 * m - 10) - (z1 - z0) * sc) / 2 + z0 * sc;
+    const X = (x) => ox + x * sc, Z = (z) => oz - z * sc;
+    g.font = "11px " + col("--body"); g.fillStyle = col("--muted"); g.textBaseline = "top";
+    g.fillText(titre, 6, 4);
+    g.strokeStyle = col("--muted"); g.lineWidth = 1; g.beginPath(); g.moveTo(0, Z(0)); g.lineTo(W, Z(0)); g.stroke();
+    g.strokeStyle = col("--warn"); g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, Z(S.altmin)); g.lineTo(W, Z(S.altmin)); g.stroke();
+    if (z1 > 110) { g.beginPath(); g.moveTo(0, Z(120)); g.lineTo(W, Z(120)); g.stroke(); g.fillText("120 m", W - 40, Z(120) + 2); }
+    g.setLineDash([]);
+    const trace = (Q, c, w) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); Q.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)))); g.stroke(); };
+    if (S.inclinaison || S.devers) trace(B, col("--plat"), 1.5);
+    trace(A, "#e0a91f", 2.2);
+    g.fillStyle = "#2f9e5b"; g.beginPath(); g.arc(X(A[0][0]), Z(A[0][1]), 3.5, 0, 7); g.fill();
+    g.fillStyle = "#d9483b"; g.fillRect(X(A[A.length - 1][0]) - 3, Z(A[A.length - 1][1]) - 3, 6, 6);
+    g.fillStyle = col("--muted"); g.textBaseline = "bottom";
+    const zmax = Math.max(...A.map((a) => a[1]));
+    g.fillText(fr(zmax, 1) + " m", Math.min(W - 44, X(A.reduce((b, a) => (a[1] > b[1] ? a : b))[0]) + 6), Math.max(26, Z(zmax)));
+  }
+  function dessinerProfils() {
+    const b = Math.atan2(AXE[0], AXE[1]) + S.cap * RAD;
+    profil($("cote"), [Math.sin(b), Math.cos(b)], "De côté — l'avant à droite");
+    profil($("face"), [Math.cos(b), -Math.sin(b)], "De face — vu depuis le départ");
+  }
+
+  // ---------------------------------------------------------------- contrôles
+  function controles() {
+    const P = RES.P, t = TR.t, n = P.length;
+    let L3 = 0; for (let i = 1; i < n; i++) L3 += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]);
+    const zs = P.map((p) => p[2]), zmin = Math.min(...zs), zmax = Math.max(...zs), dmax = Math.max(...P.map((p) => Math.hypot(p[0], p[1])));
+    // vitesses sur ±0,25 s (95e centile), comme le diagnostic du serveur
+    const v = [], vu = [], vd = [];
+    for (let i = 0, a = 0, b = 0; i < n; i++) {
+      while (t[a] < t[i] - 0.25) a++;
+      while (b < n - 1 && t[b + 1] <= t[i] + 0.25) b++;
+      const dt = t[b] - t[a]; if (dt < 0.1) continue;
+      v.push(Math.hypot(P[b][0] - P[a][0], P[b][1] - P[a][1], P[b][2] - P[a][2]) / dt);
+      const w = (P[b][2] - P[a][2]) / dt; vu.push(Math.max(w, 0)); vd.push(Math.max(-w, 0));
+    }
+    const q95 = (x) => { if (!x.length) return 0; const s = x.slice().sort((p, q) => p - q); return s[Math.min(s.length - 1, Math.floor(0.95 * s.length))]; };
+    const vm = q95(v), f = Math.max(1, Math.max(vm / 15, q95(vu) / 5, q95(vd) / 3.5) / 0.95);
+    $("stats").innerHTML = "";
+    [["Durée du plan", fr(t[n - 1] - t[0]) + " s"], ["Longueur", fr(L3) + " m"], ["Hauteur", fr(zmin) + " → " + fr(zmax) + " m"],
+     ["Éloignement max", fr(dmax, 0) + " m"], ["Vitesse max", fr(vm) + " m/s"]].forEach(([a, b]) => {
+      const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = a; dd.textContent = b; $("stats").append(dt, dd);
+    });
+    const al = [];
+    if (!S.place) al.push(["attention", "Le départ n'est pas encore placé : clique sur la carte à l'endroit du décollage."]);
+    if (zmin < 0) al.push(["attention", "Le tracé passe sous le sol du départ (" + fr(zmin) + " m) : réduis l'inclinaison ou monte la hauteur minimale."]);
+    else if (zmin < S.altmin) al.push(["attention", "Passe à " + fr(zmin) + " m du sol : relevé à " + fr(S.altmin) + " m dans la mission."]);
+    if (zmax > 120) al.push(["attention", "Monte à " + fr(zmax, 0) + " m : au-delà de la limite de 120 m."]);
+    if (f > 1.01) al.push(["", "Trop vif pour le drone : le vol sera ≈ " + fr(f, 2) + "× plus lent que la vidéo (accélère le clip d'autant au montage)."]);
+    if (dmax > 250) al.push(["", "Le drone s'éloigne de " + fr(dmax, 0) + " m du départ : garde-le à vue."]);
+    al.push(["", "Les hauteurs sont comptées depuis le décollage, sur un sol supposé plat : décolle au point D, et vérifie le relief et les zones drones avant le vol."]);
+    $("alertes").innerHTML = "";
+    al.forEach(([c, txt]) => { const li = document.createElement("li"); li.className = c; li.textContent = txt; $("alertes").appendChild(li); });
+    $("exCsv").disabled = !S.place; $("exKml").disabled = !S.place; $("tester").disabled = !S.place;
+  }
+
+  // ---------------------------------------------------------------- champs du panneau
+  function majChamps(sansCoords) {
+    const actif = document.activeElement;
+    const pose = (el, v) => { if (el !== actif) el.value = v; };
+    pose($("rCap"), S.cap); pose($("nCap"), Math.round(S.cap * 10) / 10);
+    pose($("rEch"), Math.log10(S.echelle)); pose($("nEch"), Math.round(S.echelle * 100) / 100);
+    pose($("rInc"), S.inclinaison); pose($("nInc"), S.inclinaison);
+    pose($("rDev"), S.devers); pose($("nDev"), S.devers);
+    pose($("rHau"), S.hauteur); pose($("nHau"), S.hauteur);
+    pose($("altMin"), S.altmin);
+    if (!sansCoords || $("coords") !== actif) pose($("coords"), S.place ? S.lat.toFixed(6) + ", " + S.lon.toFixed(6) : "");
+  }
+  const lien = (r, nb, cle, conv, inv) => {
+    $(r).addEventListener("input", () => { S[cle] = conv($(r).value); $(nb).value = Math.round(S[cle] * 100) / 100; dessiner(); sauver(); });
+    $(nb).addEventListener("change", () => { const v = parseFloat(String($(nb).value).replace(",", ".")); if (isFinite(v)) { S[cle] = inv(v); dessiner(); sauver(); } });
+  };
+  lien("rCap", "nCap", "cap", (v) => +v, (v) => wrap(v));
+  lien("rEch", "nEch", "echelle", (v) => Math.pow(10, +v), (v) => Math.min(50, Math.max(0.05, v)));
+  lien("rInc", "nInc", "inclinaison", (v) => +v, (v) => Math.min(60, Math.max(-60, v)));
+  lien("rDev", "nDev", "devers", (v) => +v, (v) => Math.min(60, Math.max(-60, v)));
+  lien("rHau", "nHau", "hauteur", (v) => +v, (v) => Math.min(300, Math.max(-100, v)));
+  $("aPlat").addEventListener("click", () => { S.inclinaison = 0; S.devers = 0; dessiner(); sauver(); });
+  $("altMin").addEventListener("change", () => { const v = parseFloat($("altMin").value); if (isFinite(v)) { S.altmin = Math.min(120, Math.max(0, v)); dessiner(); sauver(); } });
+  $("caler").addEventListener("click", () => {
+    const h = parseFloat(String($("hMax").value).replace(",", "."));
+    const zt = Math.max(...transformer(Object.assign(reglages(), { echelle: 1, hauteur: 0 })).P.map((p) => p[2]));
+    if (!(h > 0)) return etat("Indique la hauteur réelle du point le plus haut, en mètres.");
+    if (!(zt > 0.01)) return etat("Le tracé reste au niveau du sol : impossible de caler sur la hauteur.");
+    S.echelle = Math.min(50, Math.max(0.05, (h - S.hauteur) / zt)); dessiner(); sauver(); etat("Taille ×" + fr(S.echelle, 2) + " : point le plus haut à " + fr(h) + " m.");
+  });
+  $("coords").addEventListener("change", () => {
+    const n = ($("coords").value.match(/-?\d+(?:[.,]\d+)?/g) || []).map((x) => parseFloat(x.replace(",", ".")));
+    if (n.length < 2 || Math.abs(n[0]) > 90 || Math.abs(n[1]) > 180) return etat("Coordonnées non reconnues (exemple : 43.6108, 3.8767).");
+    S.lat = n[0]; S.lon = n[1]; S.place = true; dessinerMaintenant(); cadrer(false); sauver();
+  });
+  $("ici").addEventListener("click", () => { const c = map.getCenter(); S.lat = c.lat; S.lon = c.lng; S.place = true; dessinerMaintenant(); cadrer(true); majChamps(); sauver(); });
+  $("maPos").addEventListener("click", () => {
+    if (!navigator.geolocation) return etat("Position indisponible dans ce navigateur.");
+    etat("Recherche de ta position…");
+    navigator.geolocation.getCurrentPosition((p) => { allerA([p.coords.latitude, p.coords.longitude], 18); etat("Carte centrée sur ta position (± " + Math.round(p.coords.accuracy) + " m)."); },
+      () => etat("Position refusée ou indisponible."), { enableHighAccuracy: true, timeout: 10000 });
+  });
+  async function chercher() {
+    const q = $("adresse").value.trim(); if (!q) return;
+    etat("Recherche…");
+    try {
+      const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=fr&q=" + encodeURIComponent(q));
+      const j = await r.json(); if (!j.length) return etat("Lieu introuvable.");
+      allerA([+j[0].lat, +j[0].lon], 18);
+      etat(j[0].display_name.split(",").slice(0, 3).join(",") + (S.place ? " — « Mettre au centre » pour y amener le tracé." : " — clique pour placer le départ."));
+    } catch (e) { etat("Recherche impossible (connexion ?)."); }
+  }
+  $("chercher").addEventListener("click", chercher);
+  $("adresse").addEventListener("keydown", (e) => { if (e.key === "Enter") chercher(); });
+  $("cDecor").addEventListener("change", () => { S.decor = $("cDecor").checked; dessiner(); sauver(); });
+  $("cVisee").addEventListener("change", () => { S.visee = $("cVisee").checked; dessiner(); sauver(); });
+  window.addEventListener("resize", () => TR && dessinerProfils());
+
+  // ---------------------------------------------------------------- enregistrement du placement (analyses/<slug>/placement.json)
+  let tSauve = null;
+  function sauver() {
+    clearTimeout(tSauve);
+    tSauve = setTimeout(async () => {
+      const b = { slug: SLUG, echelle: S.echelle, cap: S.cap, inclinaison: S.inclinaison, devers: S.devers, hauteur: S.hauteur, altmin: S.altmin, fond: S.fond, decor: S.decor, visee: S.visee, rendu: S.rendu, camfilm: S.camfilm };
+      if (S.place) Object.assign(b, { lat: S.lat, lon: S.lon });
+      try { const r = await fetch("/api/placement", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }); if (r.ok) etat("Placement enregistré.", true); }
+      catch (e) { etat("Placement non enregistré (serveur arrêté ?)."); }
+    }, 500);
+  }
+  let tEtat = null;
+  function etat(t, bref) { $("etat").textContent = t; clearTimeout(tEtat); if (bref) tEtat = setTimeout(() => ($("etat").textContent = ""), 1800); }
+
+  // ---------------------------------------------------------------- exports
+  const nomFichier = () => (META.name || SLUG).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 70) || "trace";
+  function telecharger(nom, txt, type) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type })); a.download = nom;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  const xml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  $("exKml").addEventListener("click", () => {
+    const c = RES.P.map((p) => { const [la, lo] = versLatLon(p[0], p[1]); return lo.toFixed(8) + "," + la.toFixed(8) + "," + Math.max(0, p[2]).toFixed(2); }).join(" ");
+    const nom = xml(META.name || SLUG);
+    telecharger(nomFichier() + "_trace.kml", '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>' + nom + "</name>"
+      + '<Style id="t"><LineStyle><color>ff3cc9ff</color><width>3</width></LineStyle></Style>'
+      + "<Placemark><name>Départ</name><Point><coordinates>" + S.lon.toFixed(8) + "," + S.lat.toFixed(8) + ",0</coordinates></Point></Placemark>"
+      + "<Placemark><name>" + nom + "</name><styleUrl>#t</styleUrl><LineString><altitudeMode>relativeToGround</altitudeMode><coordinates>" + c
+      + "</coordinates></LineString></Placemark></Document></kml>\n", "application/vnd.google-earth.kml+xml");
+    etat("Tracé KML téléchargé (s'ouvre dans Google Earth).", true);
+  });
+  $("exCsv").addEventListener("click", async () => {
+    $("exCsv").disabled = true; $("resultat").textContent = ""; etat("Calcul de la mission (quelques secondes)…");
+    try {
+      const j = await calculerMission(false);
+      telecharger(nomFichier() + "_litchi.csv", j.csv, "text/csv");
+      fetch("/api/mission/exportee", { method: "POST", body: JSON.stringify({ slug: SLUG, lat: S.lat, lon: S.lon, echelle: S.echelle, cap: S.cap,
+        inclinaison: S.inclinaison, devers: S.devers, hauteur: S.hauteur, altmin: S.altmin }) }).catch(() => {});   // tracé qui vole, pour la post-prod
+      const box = $("resultat"); box.innerHTML = "";
+      const p = document.createElement("p"); p.style.margin = "0";
+      p.textContent = "Mission téléchargée : " + j.waypoints + " waypoints, verdict « " + j.verdict + " »" + (j.facteur > 1.01 ? ", vol " + fr(j.facteur, 2) + "× plus lent que la vidéo" : "")
+        + (j.duree_vol ? ", ≈ " + Math.round(j.duree_vol) + " s de vol" : "") + ".";
+      box.appendChild(p);
+      const ul = document.createElement("ul"); ul.className = "alertes";
+      (j.alertes || []).forEach((t) => { const li = document.createElement("li"); li.className = "attention"; li.textContent = t; ul.appendChild(li); });
+      const ok = document.createElement("li"); ok.className = "ok";
+      ok.textContent = "Dans Litchi : Heading Mode = Custom, Path Mode = Curved Turns, Rotation Direction = Managed.";
+      ul.appendChild(ok); box.appendChild(ul);
+      if (j.kml) { const b = document.createElement("button"); b.className = "sec"; b.style.marginTop = "8px"; b.textContent = "KML des waypoints";
+        b.addEventListener("click", () => telecharger(nomFichier() + "_waypoints.kml", j.kml, "application/vnd.google-earth.kml+xml")); box.appendChild(b); }
+      etat("");
+    } catch (e) { etat("Mission non calculée : " + e.message); }
+    $("exCsv").disabled = !S.place;
+  });
+
+  // ---------------------------------------------------------------- test du vol : la mission calculée par le serveur, jouée sur la carte
+  const cleMission = () => JSON.stringify([S.echelle, S.cap, S.inclinaison, S.devers, S.altmin, S.hauteur].map((v) => Math.round(v * 1e4) / 1e4));
+  let MISSION = null, MISSION_EC = null;
+  async function calculerMission(avecSim) {
+    const cle = cleMission(), m = MISSION, ec = MISSION_EC, lat = S.lat, lon = S.lon;
+    if (m && m.cle === cle && (avecSim ? !!m.j.sim : m.lat === lat && m.lon === lon)) return m.j;
+    if (ec && ec.cle === cle && (avecSim ? ec.sim : ec.lat === lat && ec.lon === lon)) return ec.prom;
+    const prom = (async () => {
+      const r = await fetch("/api/mission", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: SLUG, lat, lon, echelle: S.echelle, cap: S.cap, inclinaison: S.inclinaison, devers: S.devers, hauteur: S.hauteur, temps: 1, altmin: S.altmin, simulation: !!avecSim }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.erreur || r.status);
+      if (cleMission() === cle) MISSION = { cle, lat, lon, j };
+      return j;
+    })();
+    MISSION_EC = { cle, lat, lon, sim: !!avecSim, prom };
+    try { return await prom; } finally { if (MISSION_EC && MISSION_EC.prom === prom) MISSION_EC = null; majPre(); }
+  }
+  const mDrone = L.marker(DEFAUT, { interactive: false, keyboard: false, zIndexOffset: 1000, icon: L.divIcon({ className: "", iconSize: [30, 30], iconAnchor: [15, 15],
+    html: '<div class="drone"><svg width="30" height="30" viewBox="-15 -15 30 30"><path d="M0,-13 L9,10 L0,5 L-9,10 Z" fill="#ff4fd8" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>' }) });
+  const gWp = L.layerGroup();
+  function dessinerWp() {
+    gWp.clearLayers();
+    TEST.sim.wp.forEach((w, i) => L.circleMarker(versLatLon(w[0], w[1]), { radius: 4, color: "#1d1d1b", weight: 1.5, fillColor: "#ffc93c", fillOpacity: 1 })
+      .bindTooltip("Waypoint " + (i + 1) + " · " + fr(w[2]) + " m").addTo(gWp));
+  }
+  async function demarrerTest() {
+    if (!S.place) return etat("Place d'abord le départ sur la carte.");
+    $("tester").disabled = true; etat("Calcul du vol simulé (quelques secondes)…");
+    try {
+      const j = await calculerMission(true);
+      if (!j.sim) throw new Error("le serveur n'est pas à jour : quitte video2drone puis relance-le");
+      Object.assign(TEST, { sim: j.sim, f: j.facteur || 1, fin: (j.sim.P.length - 1) * j.sim.dt, t: 0, cle: cleMission() });
+      dessinerWp(); gWp.addTo(map); mDrone.addTo(map);
+      $("lTemps").max = TEST.fin; $("lecteur").hidden = false;
+      etat("Vol simulé : " + fr(TEST.fin, 0) + " s, " + j.waypoints + " waypoints" + (TEST.f > 1.01 ? ", " + fr(TEST.f, 2) + "× plus lent que la vidéo" : "") + ".");
+      dessiner(); await majVues(); majVues3D(); placerTest(); lecture(true);
+    } catch (e) { etat("Test impossible : " + e.message); }
+    $("tester").disabled = false;
+  }
+  function testPerime() {                         // réglages changés pendant le test : la barre reste, le vol se recalcule
+    if (!TEST.perime) { TEST.perime = true; TEST.reprendre = TEST.joue; lecture(false); }
+    $("lInfo").textContent = "Réglages changés : recalcul du vol…";
+    clearTimeout(TEST.tRecalc); TEST.tRecalc = setTimeout(recalculerTest, 600);
+  }
+  async function recalculerTest() {
+    if (!TEST.sim) return;
+    if (V3.glisse) { TEST.tRecalc = setTimeout(recalculerTest, 300); return; }
+    const cle = cleMission();
+    try {
+      const j = await calculerMission(true);
+      if (!TEST.sim || cle !== cleMission() || !j.sim) return;
+      const t = TEST.t;
+      Object.assign(TEST, { sim: j.sim, f: j.facteur || 1, fin: (j.sim.P.length - 1) * j.sim.dt, cle, perime: false });
+      TEST.t = Math.min(t, TEST.fin); $("lTemps").max = TEST.fin;
+      dessinerWp(); majVues3D(); placerTest();
+      if (TEST.reprendre) lecture(true);
+    } catch (e) { $("lInfo").textContent = "Recalcul impossible : " + e.message; }
+  }
+  function arreterTest(msg) {
+    lecture(false); TEST.sim = null;
+    $("lecteur").hidden = true; $("video").pause(); majVues();
+    map.removeLayer(mDrone); map.removeLayer(gWp); if (msg) etat(msg); dessiner(); majVues3D();
+  }
+  function lecture(on) {
+    if (!TEST.sim) { TEST.joue = false; return; }
+    if (on && TEST.t >= TEST.fin - 1e-6) TEST.t = 0;
+    TEST.joue = on; TEST.dernier = null;
+    $("lPlay").textContent = on ? "❚❚" : "▶"; $("lPlay").setAttribute("aria-label", on ? "Pause" : "Lecture");
+    if (on) requestAnimationFrame(boucle);
+    synchroVideo(true);
+  }
+  function boucle(ts) {
+    if (!TEST.joue || !TEST.sim) return;
+    if (TEST.dernier != null) TEST.t = Math.min(TEST.fin, TEST.t + (ts - TEST.dernier) / 1000 * +$("lVit").value);
+    TEST.dernier = ts; placerTest();
+    if (TEST.t >= TEST.fin) return lecture(false);
+    requestAnimationFrame(boucle);
+  }
+  function etatAu(t) {
+    const s = TEST.sim, n = s.P.length, x = Math.max(0, Math.min(n - 1, t / s.dt)), i = Math.max(0, Math.min(Math.floor(x), n - 2)), a = Math.min(1, x - i);
+    const j = Math.min(i + 1, n - 1), m = (u, v) => u + (v - u) * a;
+    return { p: [0, 1, 2].map((k) => m(s.P[i][k], s.P[j][k])), cap: m(s.cap[i], s.cap[j]), nac: m(s.nac[i], s.nac[j]), i };
+  }
+  const tempsVideo = (t) => {       // moment de la vidéo d'origine qui correspond à ce moment du vol
+    const s = TEST.sim, D = TR.t[TR.t.length - 1] - TR.t[0];
+    return (t - s.t_plan[0]) / Math.max(1e-6, s.t_plan[1] - s.t_plan[0]) * D;
+  };
+  function placerTest() {
+    if (!TEST.sim) return;
+    const e = etatAu(TEST.t), s = TEST.sim, n = s.P.length;
+    mDrone.setLatLng(versLatLon(e.p[0], e.p[1]));
+    const el = mDrone.getElement(); if (el && el.firstChild) el.firstChild.style.transform = "rotate(" + e.cap + "deg)";
+    const a = Math.max(0, e.i - 2), b = Math.min(n - 1, e.i + 3);
+    const v = Math.hypot(s.P[b][0] - s.P[a][0], s.P[b][1] - s.P[a][1], s.P[b][2] - s.P[a][2]) / Math.max((b - a) * s.dt, 1e-6);
+    $("lTxt").textContent = fr(TEST.t) + " / " + fr(TEST.fin) + " s";
+    $("lInfo").textContent = fr(v) + " m/s · " + fr(e.p[2]) + " m de haut · nacelle " + fr(e.nac, 0) + "°"
+      + (TEST.t < s.t_plan[0] - 0.05 ? " · élan" : TEST.t > s.t_plan[1] + 0.05 ? " · sortie" : "")
+      + (RL.meta ? (() => { const o = obstacles([e.p]); return o && o.d ? (isFinite(o.d[0]) ? " · obstacle à " + fr(o.d[0]) + " m" : "") + " · sol à " + fr(o.hs[0]) + " m" : ""; })() : "");
+    if (document.activeElement !== $("lTemps")) $("lTemps").value = TEST.t;
+    if (M3.drone) { M3.drone.position.set(e.p[0], e.p[2], -e.p[1]); M3.drone.rotation.y = -e.cap * RAD; }
+    rendreCam(S.camfilm ? poseFilm(TEST.t) : e); rendre3D(); synchroVideo(false);
+  }
+  function synchroVideo(force) {
+    const v = $("video");
+    if (!TEST.sim || $("vueVid").hidden || !v.getAttribute("src")) return;
+    const D = TR.t[TR.t.length - 1] - TR.t[0], tp = tempsVideo(TEST.t), dans = tp >= 0 && tp <= D;
+    const vt = (+META.video_offset || 0) + Math.max(0, Math.min(D, tp));
+    if (TEST.joue && dans) {
+      v.playbackRate = Math.max(0.0625, Math.min(16, +$("lVit").value * D / Math.max(1e-6, TEST.sim.t_plan[1] - TEST.sim.t_plan[0])));
+      if (v.paused) v.play().catch(() => {});
+      if (force || Math.abs(v.currentTime - vt) > 0.3) v.currentTime = vt;
+    } else {
+      if (!v.paused) v.pause();
+      if (force || Math.abs(v.currentTime - vt) > 0.05) v.currentTime = vt;
+    }
+  }
+  const poseDepart = () => S.camfilm ? { p: RES.P[0].slice(), cap: RES.V[0][0], nac: RES.V[0][1], rol: RES.V[0][2] }
+    : { p: [RES.P[0][0], RES.P[0][1], Math.max(RES.P[0][2], S.altmin)], cap: RES.V[0][0], nac: RES.V[0][1] };
+  function poseFilm(t) {                          // position et visée exactes du tracé (roulis compris) au moment du film correspondant
+    const n = TR.t.length, D = TR.t[n - 1] - TR.t[0], tp = TR.t[0] + Math.max(0, Math.min(D, tempsVideo(t)));
+    let lo = 0, hi = n - 1; while (hi - lo > 1) { const mi = (lo + hi) >> 1; if (TR.t[mi] <= tp) lo = mi; else hi = mi; }
+    const a = Math.max(0, Math.min(1, (tp - TR.t[lo]) / Math.max(1e-6, TR.t[hi] - TR.t[lo]))), P = RES.P, V = RES.V, m = (u, v) => u + (v - u) * a;
+    return { p: [0, 1, 2].map((k) => m(P[lo][k], P[hi][k])), cap: V[lo][0] + wrap(V[hi][0] - V[lo][0]) * a, nac: m(V[lo][1], V[hi][1]), rol: m(V[lo][2], V[hi][2]) };
+  }
+  const titreCam = () => (S.camfilm ? "Visée du film (roulis compris)" : "Caméra du drone (mission)") + (RL.meta ? " — relief LiDAR HD" : " — sol plat");
+  async function majVues() {                     // vue caméra et film : pendant le test, ou à côté de la vue 3D
+    const actif = !!TEST.sim || V3.ouvert, cam = $("cCam").checked && actif, vid = $("cVid").checked && actif && !!META.video_file;
+    $("vueCam").hidden = !cam; $("vueVid").hidden = !vid;
+    $("lCam").setAttribute("aria-pressed", $("cCam").checked); $("lVid").setAttribute("aria-pressed", $("cVid").checked); majOri();
+    if ($("cVid").checked && !META.video_file) etat("Pas de film pour cette analyse (relance l'analyse pour l'avoir).");
+    if (vid && !$("video").getAttribute("src")) $("video").src = DATA + encodeURIComponent(META.video_file);
+    if (vid && !TEST.sim) { const v = $("video"); v.pause(); try { v.currentTime = +META.video_offset || 0; } catch (e) {} }
+    if (cam) { try { await preparerCam(); } catch (e) { $("vueCam").hidden = true; etat("Vue caméra impossible : " + e.message); } }
+    if (TEST.sim) { placerTest(); synchroVideo(true); } else if (cam) rendreCam(poseDepart());
+  }
+  $("tester").addEventListener("click", demarrerTest);
+  $("lPlay").addEventListener("click", () => lecture(!TEST.joue));
+  $("lFermer").addEventListener("click", () => arreterTest());
+  $("lTemps").addEventListener("input", () => { TEST.t = +$("lTemps").value; placerTest(); synchroVideo(true); });
+  $("lVit").addEventListener("change", () => synchroVideo(true));
+  $("cCam").addEventListener("change", majVues);
+  $("cVid").addEventListener("change", majVues);
+  $("lCam").addEventListener("click", () => { $("cCam").checked = !$("cCam").checked; majVues(); });
+  $("lVid").addEventListener("click", () => { $("cVid").checked = !$("cVid").checked; majVues(); });
+  const majOri = () => { $("lOri").setAttribute("aria-pressed", S.camfilm); $("lOri").textContent = S.camfilm ? "Visée du film" : "Visée du drone"; };
+  $("lOri").addEventListener("click", () => { S.camfilm = !S.camfilm; majOri(); sauver(); if (TEST.sim) placerTest(); else majVues(); });
+  ["vueCam", "vueVid"].forEach((id) => $(id).addEventListener("click", () => { $(id).classList.toggle("grand"); CAM.w = 0; if (TEST.sim) placerTest(); else majVues(); }));
+  document.addEventListener("keydown", (e) => {
+    if (TEST.sim && e.key === " " && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); lecture(!TEST.joue); }
+  });
+
+  // ---------------------------------------------------------------- vidéo 4 vues : vue drone et vue 3D filmées image par image
+  // au rythme du vol simulé (pas en temps réel : chaque image attend ses tuiles), envoyées au serveur qui fait le montage.
+  let CAPT = null;
+  const MT = { enCours: false };
+  const dormir = (() => {                        // minuterie dans un worker : pas ralentie si l'onglet passe en arrière-plan
+    try {
+      const w = new Worker(URL.createObjectURL(new Blob(["onmessage=(e)=>setTimeout(()=>postMessage(e.data),e.data[1])"], { type: "text/javascript" })));
+      const att = new Map(); let k = 0;
+      w.onmessage = (e) => { const f = att.get(e.data[0]); att.delete(e.data[0]); if (f) f(); };
+      return (ms) => new Promise((ok) => { const id = ++k; att.set(id, ok); w.postMessage([id, ms]); });
+    } catch (e) { return (ms) => new Promise((ok) => setTimeout(ok, ms)); }
+  })();
+  function progresParent(texte, part) {          // avancement envoyé à l'accueil (tournage en cadre invisible)
+    if (window.parent !== window) try { window.parent.postMessage({ v2d: "progres", slug: SLUG, texte, part }, location.origin); } catch (e) {}
+  }
+  function maquettesProches() {                   // maquettes importées calées autour de la mission (1 km)
+    return S.place ? LI.liste.filter((l) => l.visible && !l.a_caler && l.calage && Math.hypot(...relatif(S.lat, S.lon, l.calage.lat, l.calage.lon)) < 1000) : [];
+  }
+  function metM(t, cls, part) { $("mEtat").textContent = t; $("mEtat").className = cls || ""; progresParent(t, part); }
+  function decorMontage() {
+    const r = { maquette: "", google: "Google 3D photoréaliste", mix: "relief LiDAR IGN", surface: "photo IGN en relief", nuage: "nuage LiDAR IGN" }[S.rendu] || (RL.meta ? "relief LiDAR IGN" : "sol plat");
+    const li = LI.liste.filter((l) => l.visible && !l.a_caler).map((l) => l.nom);
+    return S.rendu === "maquette" ? (li.join(", ") || "maquette 3D") : (li.length ? li.join(", ") + " · " : "") + r;
+  }
+  async function ouvrirVisionneuse() {             // visionneuse de l'analyse dans un cadre caché, à la taille de la vidéo
+    const f = document.createElement("iframe");
+    f.src = "/analyses/" + encodeURIComponent(SLUG) + "/viewer/?montage=" + Date.now();
+    f.setAttribute("aria-hidden", "true"); f.tabIndex = -1;
+    f.style.cssText = "position:fixed;left:-20000px;top:0;width:1280px;height:720px;border:0;";
+    document.body.appendChild(f);
+    for (let k = 0; k < 150; k++) {
+      await dormir(100);
+      try { if (f.contentWindow && f.contentWindow.V2D_VISION) return f; } catch (e) { break; }
+    }
+    f.remove(); return null;
+  }
+  async function imageStable(vision, tf) {
+    placerTest();
+    for (let k = 0; k < 20 && GG.tiles; k++) {      // Google 3D : attendre que les tuiles de cette vue soient là (1 s maxi)
+      const p = GG.tiles.loadProgress; if (p == null || p >= 1) break;
+      await dormir(50); placerTest();
+    }
+    placerTest();                                    // rendu puis lecture des deux toiles dans la même tâche (tampon encore plein)
+    const prendre = (id) => new Promise((ok) => $(id).toBlob(ok, "image/jpeg", 0.85));
+    const cam = prendre("cam");
+    return Promise.all([cam, vision ? vision.contentWindow.V2D_VISION.image(tf, CAPT.w, CAPT.h) : prendre("c3d")]);
+  }
+  async function creerMontage() {
+    if (MT.enCours) return;
+    const f = $("mReel").files[0];                  // facultative (vidéo déjà sur le PC, ou panneau « pas de vidéo »)
+    MT.resultat = null;
+    if (!S.place) return metM("Place d'abord le départ sur la carte.", "err");
+    const deb = $("mDebut").value.trim().replace(",", ".");
+    if (deb && !(isFinite(+deb) && +deb >= 0)) return metM("Début : un nombre de secondes, ex. 12.4 (ou laisse vide).", "err");
+    MT.enCours = true; $("mLancer").disabled = $("mRefaire").disabled = true;
+    const q = "?slug=" + encodeURIComponent(SLUG);
+    const lire = async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok || j.erreur) throw new Error(j.erreur || "le serveur n'est pas à jour : relance video2drone"); return j; };
+    try {
+      if (f) {
+        metM("Envoi de la vidéo du vol réel (" + Math.round(f.size / 1e6) + " Mo)…");
+        await lire(await fetch("/api/montage/reel" + q + "&fichier=" + encodeURIComponent(f.name), { method: "POST", body: f }));
+      }
+      if (!TEST.sim) await demarrerTest();
+      if (!TEST.sim) throw new Error("vol simulé impossible (voir le message en bas)");
+      lecture(false);
+      // maquette importée autour de la mission → elle seule ; sinon Google 3D (clé) ; sinon photo IGN en relief
+      const proches = maquettesProches();
+      for (let k = 0; k < 120 && proches.some((l) => !LI.mod[l.slug] && !LI.erreur[l.slug]); k++) { if (k === 0) metM("Chargement de la maquette 3D…"); await dormir(250); }
+      const voulu = proches.some((l) => LI.mod[l.slug]) ? "maquette" : cleGoogle() ? "google" : "surface";
+      if (S.rendu !== voulu) { MT.rendu0 = S.rendu; S.rendu = voulu; M3.cleFond = null; metM("Préparation du décor (" + ({ maquette: "maquette 3D seule", google: "Google 3D" }[voulu] || "photo IGN en relief") + ")…"); await majMonde(); }
+      metM("Ouverture de la visionneuse 3D…");
+      MT.vision = await ouvrirVisionneuse();
+      if (!MT.vision && !V3.ouvert) await ouvrir3D(true);   // visionneuse pas à jour : repli sur la vue 3D de la carte
+      $("cCam").checked = true; await majVues();
+      if (!CAM.pret || (!MT.vision && !V3.rendu)) throw new Error("vue caméra ou vue 3D indisponible");
+      await lire(await fetch("/api/montage/debut", { method: "POST", body: JSON.stringify({ slug: SLUG }) }));
+      const fps = 24, n = Math.floor(TEST.fin * fps) + 1, D = TR.t[TR.t.length - 1] - TR.t[0], film = [], t0 = TEST.t;
+      for (let i = 0; i < n; i++) { const tp = tempsVideo(Math.min(TEST.fin, i / fps)); film.push(tp >= -0.02 && tp <= D + 0.02 ? +Math.max(0, Math.min(D, tp)).toFixed(4) : null); }
+      const def = film.map((x, i) => (x === null ? -1 : i)).filter((i) => i >= 0);       // on ne filme que le plan
+      const iA = def.length ? def[0] : 0, iB = def.length ? def[def.length - 1] : n - 1, nT = iB - iA + 1;
+      CAPT = { w: 1280, h: 720 }; CAM.w = 0; V3.w = 0;
+      const envois = [], debut = performance.now();
+      const envoyer = async (vue, i, blob) => {        // nouvel essai si le serveur refuse ou coupe la connexion
+        for (let k = 0; ; k++) {
+          try { return await lire(await fetch("/api/montage/image" + q + "&vue=" + vue + "&i=" + i, { method: "POST", body: blob })); }
+          catch (e) { if (k >= 5) throw new Error("envoi de l'image " + i + " impossible (" + e.message + ") : le serveur video2drone est-il toujours ouvert ?"); await dormir(250 * (k + 1)); }
+        }
+      };
+      for (let i = iA; i <= iB; i++) {
+        TEST.t = Math.min(TEST.fin, i / fps);
+        const tp = tempsVideo(TEST.t);
+        const [a, b] = await imageStable(MT.vision, TR.t[0] + Math.max(0, Math.min(D, tp)));
+        if (!a || !b) throw new Error("image vide (vue 3D fermée pendant le tournage ?)");
+        envois.push(envoyer("cam", i, a), envoyer("v3d", i, b));
+        if (envois.length > 6) await Promise.all(envois.splice(0, envois.length - 2));
+        if ((i - iA) % 12 === 0 || i === iB) {
+          const k = i - iA + 1, el = (performance.now() - debut) / 1000;
+          metM("Tournage des vues 3D : " + k + " / " + nT + " images (reste ~" + Math.round(el / k * (nT - k)) + " s).\nNe ferme pas cette page.", "", 0.8 * k / nT);
+        }
+      }
+      await Promise.all(envois);
+      CAPT = null; CAM.w = 0; V3.w = 0; TEST.t = t0; placerTest();
+      const j = await lire(await fetch("/api/montage/lancer", { method: "POST",
+        body: JSON.stringify({ slug: SLUG, fps, film, decor: decorMontage(), recon: MT.vision ? "visionneuse 3D" : "tracé sur la carte", decalage: deb ? +deb : null, ...simMontage() }) }));
+      await suivreMontage(j.job);
+    } catch (e) { metM("Vidéo impossible : " + e.message, "err"); }
+    finally { if (MT.rendu0) { S.rendu = MT.rendu0; MT.rendu0 = null; M3.cleFond = null; majVues3D(); } if (MT.vision) { try { MT.vision.contentWindow.V2D_VISION.fin(); } catch (e) {} MT.vision.remove(); MT.vision = null; } if (CAPT) { CAPT = null; CAM.w = 0; V3.w = 0; if (TEST.sim) placerTest(); } MT.enCours = false; $("mLancer").disabled = $("mRefaire").disabled = false; }
+  }
+  function simMontage() {                         // vol simulé placé, pour le calage par le journal de vol (côté serveur)
+    const s = TEST.sim || MT.sim;
+    return s && S.place ? { sim: { P: s.P.map((p) => p.slice(0, 3).map((v) => +(+v).toFixed(2))), dt: s.dt }, lat: S.lat, lon: S.lon } : {};
+  }
+  function afficherJournal(j) {
+    MT.journal = !!(j && j.journal);
+    if (!MT.journal) return;
+    if (j.lien && j.lien.passage) {             // rattaché automatiquement par l'import du vol (accueil)
+      const pv = j.lien.passage, mm = (x) => String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(Math.floor(x % 60)).padStart(2, "0");
+      $("mJournal").textContent = "Vol réel lié automatiquement : " + (j.lien.vol || j.journal) + " — passage filmé à " + mm(pv.debut) + " (" + Math.round(pv.duree) + " s), à "
+        + fr(j.lien.ecart_m) + " m en moyenne de ta mission. " + (j.reel ? "Vidéo du drone déjà sur le PC : pas besoin de la choisir." : "Pas de vidéo du drone pour ce passage.");
+      return;
+    }
+    const v = (j.videos || []).map((x) => x.debut + " (" + Math.round(x.duree) + " s)").join(", ");
+    $("mJournal").textContent = "Journal : " + j.journal + " — " + (j.videos || []).length + " passage" + ((j.videos || []).length > 1 ? "s" : "") + " filmé" + ((j.videos || []).length > 1 ? "s" : "")
+      + (v ? " : " + v : "") + (j.temps_sur ? "." : " (heures estimées : pas de repère dans le fichier).") + " Le bon passage est choisi tout seul d'après la mission.";
+  }
+  $("mJournalB").addEventListener("click", () => $("mJournalF").click());
+  $("mJournalF").addEventListener("change", async () => {
+    const f = $("mJournalF").files[0]; $("mJournalF").value = ""; if (!f) return;
+    $("mJournal").textContent = "Lecture du journal…";
+    try {
+      const r = await fetch("/api/montage/journal?slug=" + encodeURIComponent(SLUG) + "&fichier=" + encodeURIComponent(f.name), { method: "POST", body: f });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.erreur) throw new Error(j.erreur || "le serveur n'est pas à jour : relance video2drone");
+      afficherJournal(j);
+    } catch (e) { $("mJournal").textContent = "Journal refusé : " + e.message; }
+  });
+  fetch("/api/montage/journal?slug=" + encodeURIComponent(SLUG), { cache: "no-store" }).then((r) => r.json()).then(afficherJournal).catch(() => {});
+  async function suivreMontage(job) {
+    for (;;) {
+      await dormir(1000);
+      const e = await (await fetch("/api/etat?job=" + job, { cache: "no-store" })).json();
+      const der = (e.lignes || []).slice(-1)[0] || "…";
+      if (!e.fini) { const m = /image (\d+)\/(\d+)/.exec(der); metM(der, "", m ? 0.8 + 0.2 * m[1] / m[2] : 0.8); continue; }
+      if (!e.ok) throw new Error(der.replace(/^erreur : /, ""));
+      return afficherMontage(e);
+    }
+  }
+  async function refaireMontage() {                // images et vidéo du vol déjà sur le PC, seul le montage est refait
+    if (MT.enCours) return;
+    const deb = $("mDebut").value.trim().replace(",", ".");
+    if (deb && !(isFinite(+deb) && +deb >= 0)) return metM("Début : un nombre de secondes, ex. 12.4 (ou laisse vide).", "err");
+    MT.enCours = true; $("mLancer").disabled = $("mRefaire").disabled = true;
+    try {
+      if (S.place && !TEST.sim && MT.journal) { metM("Calcul du vol simulé pour le journal de vol…"); try { const m = await calculerMission(true); if (m && m.sim) MT.sim = m.sim; } catch (e) {} }
+      const r = await fetch("/api/montage/lancer", { method: "POST", body: JSON.stringify({ slug: SLUG, reprendre: true, decalage: deb ? +deb : null, ...simMontage() }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.erreur) throw new Error(j.erreur || "le serveur n'est pas à jour : relance video2drone");
+      await suivreMontage(j.job);
+    } catch (e) { metM("Vidéo impossible : " + e.message, "err"); }
+    finally { MT.enCours = false; $("mLancer").disabled = $("mRefaire").disabled = false; }
+  }
+  async function montageAuto() {                  // ?montage=auto (lancé par l'accueil après l'import d'un vol)
+    for (let k = 0; k < 40 && !RL.meta; k++) await dormir(250);      // relief (10 s maxi), puis lieux 3D et décor
+    for (let k = 0; k < 40 && !LI.pret; k++) await dormir(250);
+    await dormir(2000);
+    await creerMontage();
+    const ok = !!MT.resultat;
+    try { window.parent.postMessage({ v2d: "montage", slug: SLUG, ok, fichiers: ok ? MT.resultat.fichiers || [] : [], message: $("mEtat").innerText }, location.origin); } catch (e) {}
+  }
+  function afficherMontage(e) {
+    MT.resultat = e;
+    const s = e.synchro || {}, L = e.lignes || [];
+    const doute = L.some((l) => /DOUTEUSE/.test(l));
+    metM("Vidéos prêtes. " + (s.reel ? "Vol réel : la mission démarre à " + fr(s.decalage_reel) + " s de ta vidéo, lue à ×" + fr(s.vitesse_reel, 2) + "." : "Sans vidéo du vol réel (panneau « pas de vidéo »).")
+      + (s.plan_origine === false ? "\nPlan d'origine absent : panneau « indisponible »." : "")
+      + (doute ? "\nSynchro douteuse : si les vues ne collent pas, tape la bonne seconde ci-dessus et relance." : ""));
+    (e.fichiers || []).forEach((u) => {
+      const a = document.createElement("a"); a.href = u; a.target = "_blank"; a.rel = "noopener";
+      a.textContent = /_telephone\.mp4$/.test(u) ? "▶ Vidéo téléphone (9:16)" : "▶ Vidéo ordinateur (16:9)";
+      $("mEtat").appendChild(a);
+    });
+  }
+  $("mLancer").addEventListener("click", creerMontage);
+  $("versPostprod").addEventListener("click", () => { location.href = "/#postprod"; });
+  $("mRefaire").addEventListener("click", refaireMontage);
+
+  // ---------------------------------------------------------------- monde 3D partagé : vue caméra du drone et vue 3D de la carte
+  // Repère : x = est, y = hauteur au-dessus du sol du départ, z = −nord (mètres). Calque 0 : ce que voit la caméra ; calque 1 : aides (tracé…).
+  const chargerScript = (src, pret) => pret() ? Promise.resolve() : new Promise((ok, ko) => {
+    const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => ko(new Error(src.split("/").pop() + " introuvable")); document.head.appendChild(s);
+  });
+  const chargerThree = () => chargerScript("/web/lib/three_tuiles.min.js?v=38", () => !!(window.THREE && window.V2DTiles));
+  const lin = (a) => { for (let i = 0; i < a.length; i++) { const v = a[i] > 1 ? a[i] / 255 : a[i]; const l = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); a[i] = a[i] > 1 ? Math.round(l * 255) : l; } return a; };   // couleurs de sommets : sRVB → linéaire (three ≥ r152)
+  const M3 = { scene: null, fond: null, decor: null, aides: null, cleFond: null, cleDecor: null, jeton: null, drone: null };
+  const CAM = { pret: false };
+  const V3 = { rendu: null, camera: null, ouvert: false, az: 2.4, el: 0.6, dist: 150, cible: null };
+  const RL = { meta: null, mnt: null, mns: null, inv: null, ortho: null, nuage: null, nuageEnCours: false };
+  let OBST = null;
+  const lon2x = (lon, z) => (lon + 180) / 360 * Math.pow(2, z);
+  const lat2y = (lat, z) => (1 - Math.log(Math.tan(lat * RAD) + 1 / Math.cos(lat * RAD)) / Math.PI) / 2 * Math.pow(2, z);
+  const x2lon = (x, z) => x / Math.pow(2, z) * 360 - 180;
+  const y2lat = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / Math.pow(2, z)))) / RAD;
+  const relatif = (la0, lo0, la, lo) => [(lo - lo0) * RAD * R * Math.cos(la0 * RAD), (la - la0) * RAD * R];
+  // image du fond de carte (tuiles relayées par le serveur) sur un carré de rayon R autour de (la0, lo0)
+  async function texturerSol(Rm, la0, lo0) {
+    const dLat = Rm / R / RAD, dLon = Rm / (R * Math.cos(la0 * RAD)) / RAD;
+    let z = 19, x0, x1, y0, y1;
+    for (; z > 12; z--) {
+      x0 = Math.floor(lon2x(lo0 - dLon, z)); x1 = Math.floor(lon2x(lo0 + dLon, z));
+      y0 = Math.floor(lat2y(la0 + dLat, z)); y1 = Math.floor(lat2y(la0 - dLat, z));
+      if (Math.max(x1 - x0, y1 - y0) + 1 <= 8) break;
+    }
+    const cv = document.createElement("canvas"); cv.width = (x1 - x0 + 1) * 256; cv.height = (y1 - y0 + 1) * 256;
+    const g = cv.getContext("2d"); g.fillStyle = "#8a947a"; g.fillRect(0, 0, cv.width, cv.height);
+    const fond = FONDS[S.fond] ? S.fond : "recent"; let ok = 0; const att = [];
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) att.push(new Promise((fin) => {
+      const im = new Image();
+      im.onload = () => { g.drawImage(im, (x - x0) * 256, (y - y0) * 256); ok++; fin(); }; im.onerror = fin;
+      im.src = "/api/tuile?f=" + fond + "&z=" + z + "&x=" + x + "&y=" + y;
+    }));
+    await Promise.all(att);
+    const no = relatif(la0, lo0, y2lat(y0, z), x2lon(x0, z)), se = relatif(la0, lo0, y2lat(y1 + 1, z), x2lon(x1 + 1, z));
+    return { cv, ouest: no[0], nord: no[1], est: se[0], sud: se[1], ok, n: att.length };
+  }
+  function texture(T) {
+    const tex = new THREE.CanvasTexture(T.cv);
+    if (THREE.SRGBColorSpace && "colorSpace" in tex) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8; return tex;
+  }
+  // ---- Google 3D photoréaliste (Map Tiles API) : clé de l'utilisateur, gardée dans ce navigateur ; obstacles toujours par le LiDAR
+  const GG = { tiles: null, cle: "", h: null, cal: 0, tCal: 0, erreur: "" };
+  const cleGoogle = () => { try { return localStorage.getItem("v2dCleGoogle") || ""; } catch (e) { return ""; } };
+  function googleArreter() { clearInterval(GG.boucle); if (GG.tiles) { if (M3.scene) M3.scene.remove(GG.tiles.group); GG.tiles.dispose(); GG.tiles = null; } $("attribGoogle").hidden = true; }
+  function googleRedessiner() {
+    if (GG.raf) return; GG.raf = true;
+    requestAnimationFrame(() => { GG.raf = false; rendre3D(); if (CAM.pret && !$("vueCam").hidden) { if (TEST.sim) placerTest(); else rendreCam(poseDepart()); } });
+  }
+  function googleDemarrer() {
+    const cle = cleGoogle(); if (!cle) return false;
+    if (GG.tiles && GG.cle === cle) { if (!GG.tiles.group.parent) M3.scene.add(GG.tiles.group); return true; }
+    googleArreter();
+    const T = window.V2DTiles, t = new T.TilesRenderer();
+    t.registerPlugin(new T.GoogleCloudAuthPlugin({ apiToken: cle, autoRefreshToken: true }));
+    t.registerPlugin(new T.GLTFExtensionsPlugin({ dracoLoader: new T.DRACOLoader().setDecoderPath("/web/lib/draco/") }));
+    t.registerPlugin(new T.TileCompressionPlugin()); t.registerPlugin(new T.TilesFadePlugin());
+    t.errorTarget = 14; t.group.matrixAutoUpdate = false;           // un peu moins fin, beaucoup plus rapide
+    if (t.downloadQueue) t.downloadQueue.maxJobs = 40; if (t.parseQueue) t.parseQueue.maxJobs = 8;
+    if (t.lruCache) { t.lruCache.minSize = 1200; t.lruCache.maxSize = 2400; }
+    t.addEventListener("tiles-load-start", () => {                  // tant que ça charge : on redessine en continu (sinon ça « attend » un geste)
+      clearInterval(GG.boucle); GG.boucle = setInterval(() => { if (!GG.tiles || !V3.ouvert && $("vueCam").hidden) return; googleRedessiner(); }, 120);
+    });
+    t.addEventListener("tiles-load-end", () => { clearInterval(GG.boucle); googleRedessiner(); });
+    t.addEventListener("load-model", (e) => { e.scene.traverse((o) => o.layers.set(0)); GG.cal = 0; googleRedessiner(); });
+    t.addEventListener("tiles-load-end", googleRedessiner);
+    t.addEventListener("needs-render", googleRedessiner);       // fondu d'apparition des tuiles : il faut redessiner jusqu'au bout
+    t.addEventListener("needs-update", googleRedessiner);       // tuiles prêtes : sans nouveau rendu, rien ne s'affiche tant qu'on ne bouge pas
+    GG.nb = 0; t.addEventListener("load-model", () => { GG.nb++; if (V3.ouvert && !GG.erreur) $("info3d").textContent = "Google 3D photoréaliste · " + GG.nb + " tuiles"; });
+    t.addEventListener("load-error", (e) => {
+      const m = String(e.error && e.error.message || e.error || "");
+      if (!GG.erreur && /40[0-3]/.test(m)) { GG.erreur = m; etat("Google 3D refusé : vérifie la clé et que « Map Tiles API » est activée (" + m.slice(0, 80) + ")."); $("info3d").textContent = "Google 3D : clé refusée"; }
+    });
+    GG.tiles = t; GG.cle = cle; GG.h = null; GG.erreur = ""; M3.scene.add(t.group);
+    $("attribGoogle").hidden = false;
+    return true;
+  }
+  function googlePlacer() {                        // repère local x = est, y = haut, z = −nord, origine au sol sous le départ
+    const t = GG.tiles; if (!t) return;
+    if (GG.ll !== S.lat + "," + S.lon) { GG.ll = S.lat + "," + S.lon; GG.h = null; GG.cal = 0; }
+    if (GG.h == null) { const z0 = RL.meta ? solDepart() : NaN; GG.h = isFinite(z0) ? z0 + 49.5 : 100; GG.sur = isFinite(z0); }   // altitude IGN69 + ondulation du géoïde en France (44–53 m)      // altitude + ondulation du géoïde (≈ 50 m en France), recalée ensuite
+    const m = new THREE.Matrix4();
+    window.V2DTiles.WGS84_ELLIPSOID.getEastNorthUpFrame(S.lat * RAD, S.lon * RAD, GG.h, m);
+    const A = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
+    t.group.matrix.copy(A.multiply(m.invert())); t.group.matrixWorldNeedsUpdate = true; t.group.updateMatrixWorld(true);
+  }
+  function googleCaler() {                         // sol des tuiles sous le départ → hauteur 0
+    const t = GG.tiles; if (!t || GG.cal >= 3 || performance.now() - GG.tCal < 400) return;
+    const st = t.stats; if (st.queued || st.downloading || st.parsing) return;              // attendre les tuiles fines (les grossières sont fausses de dizaines de mètres)
+    GG.tCal = performance.now();
+    const ray = new THREE.Raycaster(new THREE.Vector3(0, 3000, 0), new THREE.Vector3(0, -1, 0)); ray.firstHitOnly = true;
+    const h = ray.intersectObject(t.group, true)[0];
+    if (!h) return;
+    GG.cal++;
+    if (Math.abs(h.point.y) > (GG.sur ? 15 : 300)) return;                                    // incohérent : on garde l'estimation
+    if (Math.abs(h.point.y) > 0.05) { GG.h += h.point.y; googlePlacer(); googleRedessiner(); }
+  }
+  function googleMaj(camera, rendu) {
+    const t = GG.tiles; if (!t || !camera) return;
+    camera.updateMatrixWorld();
+    if (!t.cameras.includes(camera)) t.setCamera(camera);
+    t.setResolutionFromRenderer(camera, rendu); t.update(); googleCaler();
+    const at = []; t.getAttributions(at);
+    $("attribGoogle").textContent = "Google" + (at.length ? " · " + at.map((a) => a.value || "").filter((v) => typeof v === "string").join(" ").slice(0, 160) : "");
+  }
+  function vider(g) {
+    while (g.children.length) {
+      const o = g.children.pop();
+      o.traverse((x) => { if (x.geometry) x.geometry.dispose(); if (x.material) { if (x.material.map) x.material.map.dispose(); x.material.dispose(); } });
+    }
+  }
+  function monde() {
+    if (M3.scene) return;
+    const sc = M3.scene = new THREE.Scene();
+    const cv = document.createElement("canvas"); cv.width = 2; cv.height = 256;             // ciel en dégradé
+    const g = cv.getContext("2d"), d = g.createLinearGradient(0, 0, 0, 256);
+    d.addColorStop(0, "#5b8bcc"); d.addColorStop(0.55, "#a8c5e4"); d.addColorStop(1, "#e3ebf1"); g.fillStyle = d; g.fillRect(0, 0, 2, 256);
+    sc.background = new THREE.CanvasTexture(cv); sc.fog = new THREE.Fog(0xdde7ef, 450, 3000);
+    M3.fond = new THREE.Group(); M3.decor = new THREE.Group(); M3.aides = new THREE.Group();
+    sc.add(M3.fond, M3.decor, M3.aides);
+  }
+  const calque1 = (o) => { o.traverse((x) => x.layers.set(1)); return o; };
+
+  // ---- relief LiDAR HD : grilles MNT (sol) et MNS (sol + arbres + bâtiments) autour du point où il a été chargé
+  function vL93(em, nm) { const J = RL.meta.jac; return [RL.meta.x0 + J[0][0] * em + J[0][1] * nm, RL.meta.y0 + J[1][0] * em + J[1][1] * nm]; }
+  function dL93(X, Y) { const I = RL.inv, dx = X - RL.meta.x0, dy = Y - RL.meta.y0; return [I[0][0] * dx + I[0][1] * dy, I[1][0] * dx + I[1][1] * dy]; }
+  function altAbs(g, em, nm) {                     // altitude (m, IGN69) au point (est, nord) du repère du chargement ; NaN hors zone
+    const m = RL.meta, [X, Y] = vL93(em, nm), c = (X - m.xmin) / m.res - 0.5, r = (m.ymax - Y) / m.res - 0.5;
+    if (!(c >= 0 && r >= 0 && c <= m.w - 1 && r <= m.h - 1)) return NaN;
+    const c0 = Math.floor(c), r0 = Math.floor(r), c1 = Math.min(c0 + 1, m.w - 1), r1 = Math.min(r0 + 1, m.h - 1), a = c - c0, b = r - r0, w = m.w;
+    return (g[r0 * w + c0] * (1 - a) + g[r0 * w + c1] * a) * (1 - b) + (g[r1 * w + c0] * (1 - a) + g[r1 * w + c1] * a) * b;
+  }
+  const decalage = () => relatif(RL.meta.lat, RL.meta.lon, S.lat, S.lon);    // départ actuel dans le repère du chargement
+  function solDepart() { const [de, dn] = decalage(); return altAbs(RL.mnt, de, dn); }
+  // distance au plus proche arbre ou bâtiment (MNS − MNT > 1,5 m) et hauteur au-dessus du sol réel, pour des positions
+  // (est, nord, hauteur au-dessus du sol du départ) ; la mission relève le drone à la hauteur minimale
+  function obstacles(P) {
+    if (!RL.meta) return null;
+    const m = RL.meta, [de, dn] = decalage(), z0 = solDepart();
+    if (!isFinite(z0)) return { horsZone: true };
+    const rc = Math.ceil(10 / m.res), voisins = [];
+    for (let i = -rc; i <= rc; i++) for (let j = -rc; j <= rc; j++) { const h = Math.hypot(i, j) * m.res; if (h <= 10) voisins.push([i * m.w + j, i, j, h]); }
+    const d = new Float32Array(P.length), hs = new Float32Array(P.length);
+    let iMin = 0, iSol = 0, horsZone = false, solMin = Infinity, solMax = -Infinity;
+    for (let k = 0; k < P.length; k++) {
+      const p = P[k], em = p[0] + de, nm = p[1] + dn, za = z0 + Math.max(p[2], S.altmin);
+      const [X, Y] = vL93(em, nm), c = Math.round((X - m.xmin) / m.res - 0.5), r = Math.round((m.ymax - Y) / m.res - 0.5);
+      if (c < 0 || r < 0 || c >= m.w || r >= m.h) { horsZone = true; d[k] = hs[k] = Infinity; continue; }
+      const sol = altAbs(RL.mnt, em, nm); hs[k] = za - sol;
+      if (sol - z0 < solMin) solMin = sol - z0; if (sol - z0 > solMax) solMax = sol - z0;
+      let best = Infinity; const base = r * m.w + c;
+      for (const [o, i, j, h] of voisins) {
+        if (h >= best) continue;
+        const rr = r + i, cc = c + j; if (rr < 0 || cc < 0 || rr >= m.h || cc >= m.w || !RL.haut[base + o]) continue;
+        const dz = za - RL.mns[base + o], dist = dz <= 0 ? h : Math.hypot(h, dz);
+        if (dist < best) best = dist;
+      }
+      d[k] = best;
+      if (d[k] < d[iMin]) iMin = k;
+      if (hs[k] < hs[iSol]) iSol = k;
+    }
+    return { d, hs, iMin, min: d[iMin], iSol, solHaut: hs[iSol], horsZone, solMin, solMax, z0 };
+  }
+  async function chargerRelief(auto) {
+    if (!S.place) return etatRelief("Place d'abord le départ sur la carte.");
+    if (auto !== true) PRE.echec = null;
+    const dmax = Math.max(...RES.P.map((p) => Math.hypot(p[0], p[1])));
+    RL.enCours = true; majPre();
+    $("relief").disabled = true; etatRelief("Chargement du relief LiDAR HD de l'IGN (10 à 30 s la première fois)…");
+    try {
+      const r = await fetch("/api/relief", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: SLUG, lat: S.lat, lon: S.lon, rayon: Math.min(600, Math.max(150, dmax + 120)) }) });
+      const m = await r.json(); if (!r.ok) throw new Error(m.erreur || r.status);
+      await appliquerRelief(m);
+    } catch (e) { etatRelief("Relief non chargé : " + e.message); }
+    RL.enCours = false; $("relief").disabled = false; majPre();
+  }
+  async function appliquerRelief(m) {
+    const base = "/analyses/" + encodeURIComponent(SLUG) + "/relief/", v = "?v=" + m.lat + "_" + m.lon + "_" + m.rayon;
+    const [a, b, c] = await Promise.all(["mnt.f32", "mns.f32", "eau.u8"].map((f) => fetch(base + f + v, { cache: "no-store" }).then((r) => (r.ok ? r.arrayBuffer() : null))));
+    RL.eau = c && c.byteLength === m.w * m.h ? new Uint8Array(c) : null;
+    const J = m.jac, det = J[0][0] * J[1][1] - J[0][1] * J[1][0];
+    Object.assign(RL, { meta: m, mnt: new Float32Array(a), mns: new Float32Array(b), inv: [[J[1][1] / det, -J[0][1] / det], [-J[1][0] / det, J[0][0] / det]], ortho: null, nuage: null, bati: null, mixte: null });
+    RL.haut = new Uint8Array(RL.mns.length); for (let i = 0; i < RL.mns.length; i++) RL.haut[i] = RL.mns[i] - RL.mnt[i] > 1.5 ? 1 : 0;   // arbres, bâtiments
+    M3.cleFond = null;
+    etatRelief("Relief chargé : " + m.dalles.map((d) => d.nom.replace("LHD_FXX_", "dalle ")).join(", ") + ".");
+    dessiner(); if (S.rendu !== "surface") chargerNuage();
+    majVues3D();
+  }
+  // ---- nuage de points LiDAR HD (fichiers COPC de l'IGN, lus par morceaux et gardés sur le PC)
+  async function chargerNuage() {
+    if (!RL.meta || RL.nuage || RL.nuageEnCours) return;
+    RL.nuageEnCours = true;
+    try {
+      await chargerScript("/web/lib/copc/copc.min.js", () => !!window.V2DCopc);
+      const { Copc, createLazPerf } = window.V2DCopc;
+      RL.lazPerf = RL.lazPerf || await createLazPerf({ locateFile: (f) => "/web/lib/copc/" + f });
+      const m = RL.meta, bx = [m.xmin, m.ymax - m.h * m.res, m.xmin + m.w * m.res, m.ymax], MAXP = 2500000;
+      const pos = new Float32Array(MAXP * 3), cls = new Uint8Array(MAXP), bati = new Uint8Array(m.w * m.h); let n = 0, lus = 0;
+      for (const dl of m.dalles) {
+        const getter = async (a, b) => {
+          const r = await fetch("/api/lidar/octets?u=" + encodeURIComponent(dl.url), { headers: { Range: "bytes=" + a + "-" + (b - 1) } });
+          if (!r.ok) throw new Error("nuage indisponible (" + r.status + ")");
+          return new Uint8Array(await r.arrayBuffer());
+        };
+        const copc = await Copc.create(getter), cube = copc.info.cube, taille = cube[3] - cube[0];
+        const prof = Math.max(0, Math.ceil(Math.log2(copc.info.spacing / 0.6)));
+        const boite = (k) => { const [D, x, y] = k.split("-").map(Number), s = taille / Math.pow(2, D); return [cube[0] + x * s, cube[1] + y * s, cube[0] + (x + 1) * s, cube[1] + (y + 1) * s, D]; };
+        const utile = (k) => { const q = boite(k); return q[4] <= prof && q[0] < bx[2] && q[2] > bx[0] && q[1] < bx[3] && q[3] > bx[1]; };
+        const noeuds = {}, pages = [copc.info.rootHierarchyPage];
+        while (pages.length) {
+          const sub = await Copc.loadHierarchyPage(getter, pages.pop());
+          Object.entries(sub.nodes).forEach(([k, v]) => { if (v) noeuds[k] = v; });
+          Object.entries(sub.pages).forEach(([k, v]) => { if (v && utile(k)) pages.push(v); });
+        }
+        const choisis = Object.keys(noeuds).filter((k) => utile(k) && noeuds[k].pointCount > 0).sort((p, q) => +p.split("-")[0] - +q.split("-")[0]);
+        for (const k of choisis) {
+          if (n >= MAXP) break;
+          RL.progres = Math.round(100 * (choisis.indexOf(k) + 1) / choisis.length); majPre();
+          const vw = await Copc.loadPointDataView(getter, copc, noeuds[k], { lazPerf: RL.lazPerf, include: ["X", "Y", "Z", "Classification"] });
+          const gx = vw.getter("X"), gy = vw.getter("Y"), gz = vw.getter("Z"), gc = vw.getter("Classification");
+          for (let i = 0; i < vw.pointCount && n < MAXP; i++) {
+            const X = gx(i), Y = gy(i); lus++;
+            if (X < bx[0] || X > bx[2] || Y < bx[1] || Y > bx[3]) continue;
+            const c = gc(i); if (c === 7 || c === 18 || c === 65) continue;      // bruit, artefacts
+            const [e, nn] = dL93(X, Y); pos[3 * n] = e; pos[3 * n + 1] = gz(i) - m.z0; pos[3 * n + 2] = -nn; cls[n] = c; n++;
+            if (c === 6 || c === 67) { const cc = Math.floor((X - m.xmin) / m.res), rr = Math.floor((m.ymax - Y) / m.res); if (cc >= 0 && rr >= 0 && cc < m.w && rr < m.h) bati[rr * m.w + cc] = 1; }
+          }
+        }
+      }
+      RL.nuage = { pos: pos.subarray(0, 3 * n), cls: cls.subarray(0, n), n, lus };
+      const b2 = bati.slice();                    // bâtiments élargis d'une maille : murs nets dans le relief mixte
+      for (let r = 1; r < m.h - 1; r++) for (let c = 1; c < m.w - 1; c++) { const i = r * m.w + c; if (bati[i - 1] || bati[i + 1] || bati[i - m.w] || bati[i + m.w]) b2[i] = 1; }
+      RL.bati = b2; RL.mixte = null;
+      M3.cleFond = null; majPre(); majVues3D();
+    } catch (e) { etatRelief("Nuage de points non chargé : " + e.message); }
+    RL.nuageEnCours = false; majPre();
+  }
+  function etatRelief(t) { $("rEtat").textContent = t; }
+
+  // ---- construction du monde
+  async function construireFond(jeton) {
+    vider(M3.fond); M3.fond.position.set(0, 0, 0);
+    if (S.rendu === "maquette") { googleArreter(); M3.scene.fog.near = 1500; M3.scene.fog.far = 7000; return; }    // la maquette seule
+    if (S.rendu === "google") {
+      if (googleDemarrer()) { googlePlacer(); M3.scene.fog.near = 1500; M3.scene.fog.far = 7000; return; }
+      etat("Google 3D : entre d'abord ta clé API (panneau Vérifier → Affichage 3D). Décor LiDAR en attendant.");
+    }
+    googleArreter(); M3.scene.fog.near = 450; M3.scene.fog.far = 3000;
+    if (RL.meta) {
+      const m = RL.meta;
+      if (!RL.ortho) { const T = await texturerSol(m.rayon * 1.05, m.lat, m.lon); if (M3.jeton !== jeton) return; RL.ortho = T; }
+      const T = RL.ortho;
+      const bas = new THREE.Mesh(new THREE.PlaneGeometry(10000, 10000), new THREE.MeshBasicMaterial({ color: 0x8a947a }));
+      bas.rotation.x = -Math.PI / 2; bas.position.y = m.sol[0] - m.z0 - 0.5; M3.fond.add(bas);
+      const pts = RL.nuage && RL.nuage.n > 2000;      // sans nuage exploitable : la surface (MNS) montre quand même arbres et bâtiments
+      if (S.rendu === "nuage" && pts) M3.fond.add(nuage3D(T, false));
+      else if (S.rendu === "mix" && pts) { surface3D(T, grilleMixte()).forEach((o) => M3.fond.add(o)); M3.fond.add(nuage3D(T, true)); }
+      else surface3D(T, RL.mns).forEach((o) => M3.fond.add(o));
+      return;
+    }
+    const dmax = Math.max(...RES.P.map((p) => Math.hypot(p[0], p[1])));
+    const T = await texturerSol(Math.max(120, Math.min(450, dmax + 100)), S.lat, S.lon);
+    if (M3.jeton !== jeton) return;
+    const bas = new THREE.Mesh(new THREE.PlaneGeometry(10000, 10000), new THREE.MeshBasicMaterial({ color: 0x8a947a }));
+    bas.rotation.x = -Math.PI / 2; bas.position.y = -0.05; M3.fond.add(bas);
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(T.est - T.ouest, T.nord - T.sud), new THREE.MeshBasicMaterial({ map: texture(T) }));
+    plaque.rotation.x = -Math.PI / 2; plaque.position.set((T.ouest + T.est) / 2, 0, -(T.nord + T.sud) / 2); M3.fond.add(plaque);
+    $("camTxt").textContent = "Caméra du drone — sol plat" + (T.ok < T.n ? " (" + T.ok + "/" + T.n + " images de carte)" : "");
+  }
+  function surface3D(T, g) {                      // grille d'altitude en maillage habillé de la photo ; pentes assombries ; eau en bleu
+    const m = RL.meta, pas = Math.max(1, Math.ceil(Math.max(m.w, m.h) / 520)), nx = Math.floor((m.w - 1) / pas) + 1, ny = Math.floor((m.h - 1) / pas) + 1;
+    const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2), col = new Float32Array(nx * ny * 3), w = m.w, eau = new Uint8Array(nx * ny);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const r = j * pas, c = i * pas, k = j * nx + i, [e, n] = dL93(m.xmin + (c + 0.5) * m.res, m.ymax - (r + 0.5) * m.res);
+      pos[3 * k] = e; pos[3 * k + 1] = g[r * w + c] - m.z0; pos[3 * k + 2] = -n;
+      uv[2 * k] = (e - T.ouest) / (T.est - T.ouest); uv[2 * k + 1] = (n - T.sud) / (T.nord - T.sud);
+      const gx = (g[r * w + Math.min(c + pas, w - 1)] - g[r * w + Math.max(c - pas, 0)]) / (2 * pas * m.res);
+      const gy = (g[Math.min(r + pas, m.h - 1) * w + c] - g[Math.max(r - pas, 0) * w + c]) / (2 * pas * m.res);
+      const lum = 0.45 + 0.55 * Math.max(0, (1 - 0.5 * gx + 0.5 * gy) / Math.sqrt(1 + gx * gx + gy * gy) / 1.23);
+      col[3 * k] = col[3 * k + 1] = col[3 * k + 2] = Math.min(1, lum);
+      if (RL.eau && RL.eau[r * w + c]) eau[k] = 1;
+    }
+    const idx = new Uint32Array((nx - 1) * (ny - 1) * 6), ie = []; let q = 0;
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d;
+      if (eau[a] && eau[b] && eau[c] && eau[d]) ie.push(a, c, b, b, c, d);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute("color", new THREE.BufferAttribute(lin(col), 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    const out = [new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: texture(T), vertexColors: true, side: THREE.DoubleSide }))];
+    if (ie.length) {                               // eau : nappe bleue posée sur le sol (le laser ne la voit presque pas)
+      const ge = new THREE.BufferGeometry(); ge.setAttribute("position", geo.getAttribute("position")); ge.setIndex(new THREE.BufferAttribute(new Uint32Array(ie), 1));
+      const nappe = new THREE.Mesh(ge, new THREE.MeshBasicMaterial({ color: 0x3d8fd6, transparent: true, opacity: 0.72, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      out.push(nappe);
+    }
+    return out;
+  }
+  function nuage3D(T, sursol) {                   // points colorés par la photo ; eau en bleu ; sursol=true : arbres et bâtiments seulement
+    const N = RL.nuage, im = T.cv.getContext("2d").getImageData(0, 0, T.cv.width, T.cv.height), W = T.cv.width, H = T.cv.height;
+    const garde = sursol ? new Set([1, 3, 4, 5, 17, 64]) : null;           // mixte : la végétation en points, les bâtiments en volumes
+    const pos = new Float32Array(N.n * 3), col = new Uint8Array(N.n * 3), CL = { 2: [150, 120, 90], 3: [110, 160, 80], 4: [80, 140, 60], 5: [60, 120, 50], 6: [200, 190, 180] };
+    let n2 = 0;
+    for (let k = 0; k < N.n; k++) {
+      const c = N.cls[k]; if (garde && !garde.has(c)) continue;
+      pos[3 * n2] = N.pos[3 * k]; pos[3 * n2 + 1] = N.pos[3 * k + 1]; pos[3 * n2 + 2] = N.pos[3 * k + 2];
+      const e = N.pos[3 * k], n = -N.pos[3 * k + 2], u = (e - T.ouest) / (T.est - T.ouest), v = (T.nord - n) / (T.nord - T.sud);
+      if (c === 9 || c === 66) { col[3 * n2] = 61; col[3 * n2 + 1] = 143; col[3 * n2 + 2] = 214; }
+      else if (u >= 0 && u < 1 && v >= 0 && v < 1) { const p = 4 * (Math.floor(v * H) * W + Math.floor(u * W)); col[3 * n2] = im.data[p]; col[3 * n2 + 1] = im.data[p + 1]; col[3 * n2 + 2] = im.data[p + 2]; }
+      else { const q = CL[c] || [170, 170, 170]; col[3 * n2] = q[0]; col[3 * n2 + 1] = q[1]; col[3 * n2 + 2] = q[2]; }
+      n2++;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos.subarray(0, 3 * n2), 3)); geo.setAttribute("color", new THREE.BufferAttribute(lin(col.subarray(0, 3 * n2)), 3, true));
+    const dq = document.createElement("canvas"); dq.width = dq.height = 32;          // points ronds
+    const gq = dq.getContext("2d"); gq.beginPath(); gq.arc(16, 16, 15, 0, 7); gq.fillStyle = "#fff"; gq.fill();
+    return new THREE.Points(geo, new THREE.PointsMaterial({ size: sursol ? 0.6 : 0.7, vertexColors: true, sizeAttenuation: true, map: new THREE.CanvasTexture(dq), alphaTest: 0.5 }));
+  }
+  function grilleMixte() {                        // sol (MNT) + bâtiments (MNS sous les points « bâtiment ») : volumes nets, arbres en points
+    if (RL.mixte) return RL.mixte;
+    const out = new Float32Array(RL.mnt);
+    if (RL.bati) for (let i = 0; i < out.length; i++) if (RL.bati[i]) out[i] = RL.mns[i];
+    return (RL.mixte = out);
+  }
+  function ajouterDecor3D(G) {
+    const pl = placeur(reglages()), k = S.echelle;
+    const matB = new THREE.MeshBasicMaterial({ color: 0xd8d4cb, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
+    const matL = new THREE.LineBasicMaterial({ color: 0x4a4944 });
+    (RL.meta ? [] : SCENE.volumes || []).forEach((v) => {
+      const az = (v.az || 0) * RAD, ca = Math.cos(az), sa = Math.sin(az), a2 = (v.across || 1) / 2, l2 = (v.along || 1) / 2;
+      const bas = [[-a2, -l2], [a2, -l2], [a2, l2], [-a2, l2]].map(([x, y]) => pl.pos([v.e + x * ca + y * sa, v.n - x * sa + y * ca, v.z0 || 0]));
+      const h = ((v.z1 || 0) - (v.z0 || 0)) * k, V = [];
+      bas.forEach((p) => V.push(p[0], p[2], -p[1])); bas.forEach((p) => V.push(p[0], p[2] + h, -p[1]));
+      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(V, 3));
+      geo.setIndex([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0]);
+      G.add(new THREE.Mesh(geo, matB)); G.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), matL));
+    });
+    const suj = (SCENE.mobiles || []).find((m) => m.subject);
+    CAM.sujet = null; CAM.poteau = null;
+    if (suj && suj.track && suj.track.length) {
+      const fps = +META.fps || 12;
+      CAM.sujet = suj.track.map((q) => ({ t: q.frame / fps, p: pl.pos([q.e, q.n, 0]) }));
+      G.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(CAM.sujet.map((q) => new THREE.Vector3(q.p[0], 0.06, -q.p[1]))), new THREE.LineBasicMaterial({ color: 0xff4fd8 })));
+      const hS = (suj.height || 1.75) * k, r = Math.max(0.15, 0.25 * k);
+      CAM.poteau = new THREE.Mesh(new THREE.CylinderGeometry(r, r, hS, 12), new THREE.MeshBasicMaterial({ color: 0xff4fd8 }));
+      CAM.poteau.userData.h = hS; G.add(CAM.poteau);
+    }
+  }
+  function construireAides() {                    // tracé coloré selon les obstacles, départ, waypoints, drone (vue 3D seulement)
+    vider(M3.aides); M3.drone = null;
+    const P = RES.P, pts = []; let pt = -1, ext = 10;
+    P.forEach((p, i) => { ext = Math.max(ext, Math.hypot(p[0], p[1]), p[2]); if (TR.t[i] - pt >= 0.2 || i === P.length - 1) { pts.push(new THREE.Vector3(p[0], p[2], -p[1])); pt = TR.t[i]; } });
+    const rt = Math.max(0.12, ext * 0.004);
+    M3.poignees = [];
+    const poignee = (o, nom) => { o.userData.poignee = nom; M3.poignees.push(o); M3.aides.add(calque1(o)); return o; };
+    if (pts.length >= 2) poignee(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), Math.min(800, pts.length * 3), rt * 1.4, 6, false), new THREE.MeshBasicMaterial({ color: 0xffc93c })), "deplacer");
+    if (V3.outil === "tourner") {                  // anneau d'orientation autour du départ, flèche vers l'avant
+      let dm = 0; P.forEach((p) => { dm = Math.max(dm, Math.hypot(p[0], p[1])); });
+      const b = Math.atan2(AXE[0], AXE[1]) + S.cap * RAD, dr = dm * 1.2 + 1;
+      const mat = new THREE.MeshBasicMaterial({ color: 0x2f6bc4, transparent: true, opacity: 0.6, depthTest: false });
+      const anneau = new THREE.Mesh(new THREE.TorusGeometry(dr, rt * 1.3, 8, 96), mat); anneau.rotation.x = Math.PI / 2; anneau.position.y = 0.3; anneau.renderOrder = 9;
+      const fl = new THREE.Mesh(new THREE.ConeGeometry(rt * 6, rt * 16, 12).rotateX(Math.PI / 2), mat); fl.position.set(Math.sin(b) * dr, 0.3, -Math.cos(b) * dr); fl.lookAt(Math.sin(b) * dr * 2, 0.3, -Math.cos(b) * dr * 2); fl.renderOrder = 10;
+      M3.aides.add(calque1(anneau), calque1(fl));
+    }
+    if (V3.outil === "hauteur") {                  // flèche verticale au départ
+      const mat = new THREE.MeshBasicMaterial({ color: 0x2f9e5b, transparent: true, opacity: 0.85, depthTest: false }), z = Math.max(RES.P[0][2], 0);
+      const tige = new THREE.Mesh(new THREE.CylinderGeometry(rt * 1.2, rt * 1.2, Math.max(z, rt * 20), 8), mat); tige.position.set(0, Math.max(z, rt * 20) / 2, 0);
+      const h1 = new THREE.Mesh(new THREE.ConeGeometry(rt * 5, rt * 12, 12), mat); h1.position.set(0, Math.max(z, rt * 20) + rt * 6, 0);
+      M3.aides.add(calque1(tige), calque1(h1));
+    }
+    if (OBST && OBST.d) {
+      const gs = new THREE.SphereGeometry(rt * 2.6, 10, 8), rouge = new THREE.MeshBasicMaterial({ color: 0xd9483b }), orange = new THREE.MeshBasicMaterial({ color: 0xf0912a });
+      let pr = -1;
+      P.forEach((p, i) => { const dd = OBST.d[i]; if (!(dd < 6) || TR.t[i] - pr < 0.5) return; pr = TR.t[i]; const b = new THREE.Mesh(gs, dd < 3 ? rouge : orange); b.position.set(p[0], Math.max(p[2], S.altmin), -p[1]); M3.aides.add(calque1(b)); });
+    }
+    const pieu = poignee(new THREE.Mesh(new THREE.CylinderGeometry(rt * 3, rt * 3, rt * 30, 12), new THREE.MeshBasicMaterial({ color: 0x2f9e5b })), "deplacer"); pieu.position.set(0, rt * 15, 0);
+    const sec = new THREE.SphereGeometry(rt * 1.6, 8, 6), ms = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    let prochain = 0;
+    P.forEach((p, i) => { if (TR.t[i] - TR.t[0] < prochain) return; prochain += 1; const b = new THREE.Mesh(sec, ms); b.position.set(p[0], p[2], -p[1]); M3.aides.add(calque1(b)); });
+    if (TEST.sim) {
+      const mw = new THREE.MeshBasicMaterial({ color: 0x2f6bc4 }), gw = new THREE.SphereGeometry(rt * 2.2, 10, 8);
+      TEST.sim.wp.forEach((w) => { const b = new THREE.Mesh(gw, mw); b.position.set(w[0], w[2], -w[1]); M3.aides.add(calque1(b)); });
+      const dr = new THREE.Group(), cone = new THREE.Mesh(new THREE.ConeGeometry(rt * 5, rt * 13, 12), new THREE.MeshBasicMaterial({ color: 0xff4fd8 }));
+      cone.rotation.x = -Math.PI / 2; dr.add(cone); M3.drone = calque1(dr); M3.aides.add(dr);
+    }
+  }
+  function positionnerRelief() {
+    googlePlacer();
+    if (!RL.meta) return;
+    const [de, dn] = decalage(), z0 = solDepart();
+    M3.fond.position.set(-de, isFinite(z0) ? -(z0 - RL.meta.z0) : 0, dn);
+  }
+  async function majMonde() {
+    await chargerThree(); monde();
+    const cf = S.rendu === "maquette" ? "maquette" : S.rendu === "google" && cleGoogle() ? "google|" + cleGoogle()
+      : RL.meta ? ["relief", RL.meta.lat, RL.meta.lon, RL.meta.rayon, S.fond, S.rendu, !!RL.nuage, !!RL.eau].join("|")
+      : ["plat", S.rendu, S.lat.toFixed(4), S.lon.toFixed(4), S.fond, Math.round(Math.max(...RES.P.map((p) => Math.hypot(p[0], p[1]))) / 20)].join("|");
+    if (cf !== M3.cleFond) { M3.cleFond = cf; const j = {}; M3.jeton = j; if (RL.meta) RL.ortho = RL.ortho && RL.ortho.fond === S.fond ? RL.ortho : null; await construireFond(j); if (RL.ortho) RL.ortho.fond = S.fond; }
+    positionnerRelief(); placerLieux3D();
+    const cd = [cleMission(), S.decor, !!RL.meta].join("|");
+    if (cd !== M3.cleDecor) { M3.cleDecor = cd; vider(M3.decor); if (S.decor) ajouterDecor3D(M3.decor); }
+    construireAides();
+    $("camTxt").textContent = titreCam();
+  }
+  let tMonde = null;
+  function majVues3D(forcer) {                    // après un changement : met à jour le monde (même caché si forcer) puis redessine les vues ouvertes
+    if (!forcer && !M3.scene && !V3.ouvert && $("vueCam").hidden) return;
+    clearTimeout(tMonde);
+    tMonde = setTimeout(() => majMonde().then(() => { if (TEST.sim) placerTest(); else if (!$("vueCam").hidden) rendreCam(poseDepart()); rendre3D(); }).catch((e) => etat("Vue 3D : " + e.message)), 120);
+  }
+  let rafMonde = false;
+  function majMondeVite() {                       // pendant une modification à la souris dans la vue 3D
+    if (rafMonde) return; rafMonde = true;
+    requestAnimationFrame(() => majMonde().then(() => { rafMonde = false; if (!TEST.sim && !$("vueCam").hidden) rendreCam(poseDepart()); rendre3D(); }).catch(() => (rafMonde = false)));
+  }
+
+  // ---- vue caméra (ce que filme le drone)
+  async function preparerCam() {
+    await majMonde();
+    if (!CAM.rendu) {
+      CAM.rendu = new THREE.WebGLRenderer({ canvas: $("cam"), antialias: true });
+      CAM.camera = new THREE.PerspectiveCamera(45.8, 16 / 9, 0.2, 5000);      // DJI Mini 3 en vidéo 16:9 (24 mm équivalent)
+      CAM.camera.layers.set(0);
+    }
+    CAM.pret = true;
+  }
+  function majCamPlusTard() { majVues3D(); }
+  function rendreCam(e) {
+    if (!CAM.pret || !CAM.rendu || $("vueCam").hidden) return;
+    const cv = $("cam"), w = CAPT ? CAPT.w : cv.clientWidth, h = CAPT ? CAPT.h : cv.clientHeight; if (!w || !h) return;
+    if (CAM.w !== w || CAM.h !== h) {
+      CAM.rendu.setPixelRatio(CAPT ? 1 : window.devicePixelRatio || 1); CAM.rendu.setSize(w, h, false);
+      CAM.camera.aspect = w / h; CAM.camera.updateProjectionMatrix(); CAM.w = w; CAM.h = h;
+    }
+    const c = e.cap * RAD, n = Math.max(-89.5, Math.min(89.5, e.nac)) * RAD, P = new THREE.Vector3(e.p[0], e.p[2], -e.p[1]);
+    CAM.camera.position.copy(P);
+    CAM.camera.lookAt(P.x + Math.sin(c) * Math.cos(n), P.y + Math.sin(n), P.z - Math.cos(c) * Math.cos(n));
+    if (e.rol) CAM.camera.rotateZ(e.rol * RAD);                     // roulis : la nacelle du Mini 3 ne le fait pas, on le montre quand même
+    $("camTxt").textContent = titreCam();
+    if (CAM.poteau && CAM.sujet) {
+      const tp = TEST.sim ? tempsVideo(TEST.t) : 0; let best = CAM.sujet[0];
+      for (const q of CAM.sujet) if (Math.abs(q.t - tp) < Math.abs(best.t - tp)) best = q;
+      CAM.poteau.position.set(best.p[0], CAM.poteau.userData.h / 2, -best.p[1]);
+      CAM.poteau.visible = tp >= CAM.sujet[0].t - 0.5 && tp <= CAM.sujet[CAM.sujet.length - 1].t + 0.5;
+    }
+    googleMaj(CAM.camera, CAM.rendu);
+    CAM.rendu.render(M3.scene, CAM.camera);
+  }
+
+  // ---- vue 3D de la carte : tourner (glisser), décaler (clic droit ou Maj), zoomer (molette)
+  function cadrer3D() {
+    const P = RES.P; let x = 0, y = 0, z = 0, ext = 10;
+    P.forEach((p) => { x += p[0]; y += p[2]; z -= p[1]; }); x /= P.length; y /= P.length; z /= P.length;
+    P.forEach((p) => { ext = Math.max(ext, Math.hypot(p[0] - x, -p[1] - z)); });
+    V3.cible = new THREE.Vector3(x, y * 0.5, z); V3.dist = ext * 2.2 + 40;
+  }
+  function rendre3D() {
+    if (!V3.ouvert || !V3.rendu || !M3.scene) return;
+    const cv = $("c3d"), w = CAPT ? CAPT.w : cv.clientWidth, h = CAPT ? CAPT.h : cv.clientHeight; if (!w || !h) return;
+    if (V3.w !== w || V3.h !== h) {
+      V3.rendu.setPixelRatio(CAPT ? 1 : window.devicePixelRatio || 1); V3.rendu.setSize(w, h, false);
+      V3.camera.aspect = w / h; V3.camera.updateProjectionMatrix(); V3.w = w; V3.h = h;
+    }
+    const c = V3.cible, d = V3.dist;
+    V3.camera.position.set(c.x + d * Math.cos(V3.el) * Math.sin(V3.az), c.y + d * Math.sin(V3.el), c.z + d * Math.cos(V3.el) * Math.cos(V3.az));
+    V3.camera.lookAt(c);
+    googleMaj(V3.camera, V3.rendu);
+    V3.rendu.render(M3.scene, V3.camera);
+  }
+  async function ouvrir3D(on) {
+    if (on && !S.place) return etat("Place d'abord le départ sur la carte.");
+    V3.ouvert = on; $("vue3d").hidden = !on; $("b3d").textContent = on ? "Carte 2D" : "Vue 3D";
+    $("bouton3d").hidden = on;
+    if (!on) return majVues();
+    try {
+      await majMonde();
+      if (!V3.rendu) {
+        V3.rendu = new THREE.WebGLRenderer({ canvas: $("c3d"), antialias: true });
+        V3.camera = new THREE.PerspectiveCamera(50, 1, 0.5, 12000); V3.camera.layers.enable(1);
+        const cv = $("c3d"); let glisse = null;
+        const ray = new THREE.Raycaster(); ray.layers.enable(1);
+        const viser = (e) => { const r = cv.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), V3.camera); return ray; };
+        const poigneeSous = (e) => { const h = viser(e).intersectObjects(M3.poignees || [], false)[0]; return h ? h.object.userData.poignee : null; };
+        const surPlan = (e, y) => { const q = new THREE.Vector3(); return viser(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), q) ? q : null; };
+        const surVertical = (e, nrm) => { const q = new THREE.Vector3(); return viser(e).ray.intersectPlane(new THREE.Plane(nrm, 0), q) ? q : null; };   // plan vertical face à la vue, par le départ
+        cv.addEventListener("contextmenu", (e) => e.preventDefault());
+        const valeur = (e, txt) => { const v = $("valeur3d"), r = $("vue3d").getBoundingClientRect(); v.hidden = false; v.textContent = txt; v.style.left = (e.clientX - r.left) + "px"; v.style.top = (e.clientY - r.top) + "px"; };
+        cv.addEventListener("pointerdown", (e) => {
+          cv.setPointerCapture(e.pointerId);
+          const o = V3.outil || "regarder";
+          let q = null;
+          if (e.button === 0 && !e.shiftKey) q = o === "regarder" ? (poigneeSous(e) === "deplacer" ? "deplacer" : null) : o;
+          const pan = e.button === 1 || (e.button === 2 && o === "regarder") || (e.button === 0 && e.shiftKey);
+          glisse = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, pan, mode: q, debut: { ...S }, cible0: V3.cible.clone(), applique: [0, 0] };
+          V3.glisse = true;
+          if (q) memoriser();
+          if (q === "deplacer") glisse.p0 = surPlan(e, 0);
+        });
+        const finGlisse = () => { $("valeur3d").hidden = true; V3.glisse = false; if (glisse && glisse.mode) { majChamps(); sauver(); } glisse = null; };
+        cv.addEventListener("pointerup", finGlisse); cv.addEventListener("pointercancel", finGlisse);
+        cv.addEventListener("pointermove", (e) => {
+          if (!glisse) { cv.style.cursor = (V3.outil || "regarder") !== "regarder" ? { deplacer: "move", hauteur: "ns-resize", tourner: "ew-resize", taille: "ns-resize", pente: "move" }[V3.outil] : poigneeSous(e) === "deplacer" ? "move" : "grab"; return; }
+          const dx = e.clientX - glisse.x, dy = e.clientY - glisse.y; glisse.x = e.clientX; glisse.y = e.clientY;
+          const g = glisse, cl = (v, a, b) => Math.min(b, Math.max(a, v)), DX = e.clientX - g.x0, DY = e.clientY - g.y0;
+          if (g.mode === "deplacer" && g.p0) {
+            const q = surPlan(e, 0); if (!q) return;
+            const de = q.x + g.applique[0] - g.p0.x, dn = -q.z + g.applique[1] + g.p0.z;      // point visé, dans le repère du départ d'origine
+            S.place = true; S.lat = g.debut.lat + dn / R / RAD; S.lon = g.debut.lon + de / (R * Math.cos(g.debut.lat * RAD)) / RAD;
+            g.applique = [de, dn]; V3.cible.set(g.cible0.x - de, g.cible0.y, g.cible0.z + dn);   // la vue reste accrochée au paysage
+            valeur(e, "Déplacé de " + fr(Math.hypot(de, dn), 0) + " m");
+          } else if (g.mode === "tourner") {
+            const c = wrap(g.debut.cap + DX * 0.35); S.cap = e.shiftKey ? Math.round(c / 5) * 5 : Math.round(c * 10) / 10;
+            valeur(e, "Orientation " + fr(S.cap, 0) + "°");
+          } else if (g.mode === "taille") {
+            S.echelle = cl(Math.round(g.debut.echelle * Math.exp(-DY * 0.005) * 100) / 100, 0.05, 50);
+            valeur(e, "Taille ×" + fr(S.echelle, 2) + " · plus haut " + fr(Math.max(...RES.P.map((p) => p[2])), 0) + " m");
+          } else if (g.mode === "hauteur") {
+            S.hauteur = cl(Math.round((g.debut.hauteur - DY * V3.dist * 0.0015) * 10) / 10, -100, 300);
+            valeur(e, "Hauteur " + (S.hauteur >= 0 ? "+" : "") + fr(S.hauteur) + " m");
+          } else if (g.mode === "pente") {
+            S.inclinaison = cl(Math.round((g.debut.inclinaison - DY * 0.15) * 2) / 2, -60, 60);
+            S.devers = cl(Math.round((g.debut.devers + DX * 0.15) * 2) / 2, -60, 60);
+            valeur(e, "Avant " + fr(S.inclinaison) + "° · côté " + fr(S.devers) + "°");
+          } else if (g.pan) {
+            const k = V3.dist * 0.0016, a = V3.az;
+            V3.cible.x -= (Math.cos(a) * dx - Math.sin(a) * dy) * k; V3.cible.z -= (-Math.sin(a) * dx - Math.cos(a) * dy) * k;
+            return rendre3D();
+          } else { V3.az -= dx * 0.006; V3.el = Math.max(0.05, Math.min(1.55, V3.el + dy * 0.006)); return rendre3D(); }
+          dessiner(); majMondeVite();
+        });
+        const viseSol = (e) => {                  // point du décor sous la souris (relief, Google 3D) ou du sol plat
+          const r = viser(e); r.layers.set(0); const h = r.intersectObjects([...M3.fond.children.filter((o) => o.isMesh), ...(GG.tiles ? [GG.tiles.group] : []), ...(M3.lieux ? [M3.lieux] : [])], true)[0];   // pas les nuages de points (trop lents) r.layers.enable(1);
+          return h ? h.point : surPlan(e, 0);
+        };
+        cv.addEventListener("wheel", (e) => {     // zoom vers le point visé
+          e.preventDefault();
+          const k = Math.exp(e.deltaY * 0.0012), d = Math.max(3, Math.min(4000, V3.dist * k)), q = e.deltaY < 0 ? viseSol(e) : null;
+          if (q) { const f = 1 - d / V3.dist; V3.cible.lerp(q, Math.min(0.5, f)); }
+          V3.dist = d; rendre3D();
+        }, { passive: false });
+        cv.addEventListener("dblclick", (e) => {  // double-clic : aller à ce point
+          const q = viseSol(e); if (!q) return;
+          const c0 = V3.cible.clone(), d0 = V3.dist, d1 = Math.max(15, d0 * 0.5), t0 = performance.now();
+          const pas = (t) => { const u = Math.min(1, (t - t0) / 450), v = u * (2 - u); V3.cible.copy(c0).lerp(q, v); V3.dist = d0 + (d1 - d0) * v; rendre3D(); if (u < 1) requestAnimationFrame(pas); };
+          requestAnimationFrame(pas);
+        });
+        window.addEventListener("resize", () => rendre3D());
+      }
+      if (!V3.cible) cadrer3D();
+      if (!$("conseil3d").innerHTML) choisirOutil(V3.outil);
+      rendre3D(); majVues();
+      $("info3d").textContent = GG.tiles ? "Google 3D photoréaliste" + (RL.meta ? " · obstacles LiDAR IGN" : "") : RL.meta ? "Relief LiDAR HD © IGN" + (RL.nuage && S.rendu !== "surface" ? " · nuage de points" : "") : RL.enCours ? "Relief en cours de chargement…" : "Sol plat (pas de relief LiDAR ici)";
+    } catch (e) { etat("Vue 3D impossible : " + e.message); ouvrir3D(false); }
+  }
+
+  // ---- étapes du panneau
+  function onglet(nom) {
+    document.querySelectorAll(".etapes button").forEach((b) => b.setAttribute("aria-selected", b.dataset.onglet === nom ? "true" : "false"));
+    document.querySelectorAll(".onglet").forEach((o) => (o.hidden = o.id !== "o-" + nom));
+    if (nom === "ajuster" && TR && RES) requestAnimationFrame(dessinerProfils);
+  }
+  document.querySelectorAll(".etapes button").forEach((b) => b.addEventListener("click", () => onglet(b.dataset.onglet)));
+  function majPastille() {
+    document.querySelector('.etapes [data-onglet="placer"]').classList.toggle("fait", S.place);
+    const att = [...document.querySelectorAll("#alertes li.attention, #rAlertes li.attention")], p = $("pastille");
+    p.hidden = !att.length; p.classList.toggle("danger", att.some((li) => /Danger/.test(li.textContent)));
+    p.title = att.map((li) => li.textContent).join("\n");
+  }
+  // ---- préchargement : relief, nuage de points, monde 3D et vol simulé se préparent seuls après chaque réglage
+  const PRE = { echec: null };
+  let tPre = null;
+  function precharger() { clearTimeout(tPre); tPre = setTimeout(() => prechargerMaintenant().catch(() => {}), 1200); }
+  async function prechargerMaintenant() {
+    if (!S.place || !TR) return majPre();
+    const ici = S.lat.toFixed(5) + "," + S.lon.toFixed(5);
+    if ((!RL.meta || (OBST && OBST.horsZone)) && !RL.enCours && PRE.echec !== ici) { await chargerRelief(true); if (!RL.meta || (OBST && OBST.horsZone)) PRE.echec = ici; }
+    if (RL.meta && S.rendu !== "surface" && !RL.nuage) chargerNuage();
+    if (!TEST.sim) calculerMission(true).catch(() => {});
+    majPre();
+    if (RL.meta) majVues3D(true);
+  }
+  function majPre() {
+    if (!S.place) { $("pre").textContent = ""; return; }
+    const ok = (b) => (b ? "✓" : "…"), m = MISSION && MISSION.cle === cleMission() && MISSION.j.sim;
+    const r = RL.enCours ? "relief…" : RL.meta ? "relief ✓" : PRE.echec ? "relief indisponible" : "relief…";
+    const n = S.rendu === "surface" || !RL.meta ? "" : " · nuage " + (RL.nuage ? Math.round(RL.nuage.n / 1000) + " k pts ✓" : RL.nuageEnCours ? (RL.progres || 0) + " %…" : "…");
+    $("pre").textContent = "Préparation : " + r + n + " · vol simulé " + ok(m);
+  }
+
+  // ---- commandes du relief, de la vue 3D ; obstacles sur la carte et dans le panneau
+  const gObst = L.layerGroup().addTo(map);
+  function dessinerObstacles() {
+    gObst.clearLayers(); $("rStats").innerHTML = ""; $("rAlertes").innerHTML = "";
+    const o = OBST;
+    if (!RL.meta && !(o && o.lieux)) return;
+    const al = [], st = [["Sol au départ", fr(o && o.z0, 1) + " m d'altitude" + (o && o.approx ? " (d'après le lieu 3D)" : "")]];
+    if (RL.meta && (!o || o.horsZone)) al.push(["attention", "Le départ ou le tracé sort de la zone chargée : recharge le relief."]);
+    if (o && o.d) {
+      const quoi = o.proche && o.proche[o.iMin] ? "« " + o.proche[o.iMin] + " »" : "un arbre ou un bâtiment";
+      const titre = o.lieux ? "Obstacle le plus proche" : "Arbre ou bâtiment le plus proche";
+      if (isFinite(o.solMin)) st.push(["Sol sous le tracé", (o.solMin >= 0 ? "+" : "") + fr(o.solMin) + " à " + (o.solMax >= 0 ? "+" : "") + fr(o.solMax) + " m"]);
+      if (isFinite(o.min)) {
+        const tm = TR.t[o.iMin] - TR.t[0];
+        st.push([titre, fr(o.min) + " m à " + fr(tm) + " s" + (o.proche && o.proche[o.iMin] ? " (" + o.proche[o.iMin] + ")" : "")]);
+        if (o.min < 3) al.push(["attention", "Danger : le drone passe à " + fr(o.min) + " m de " + quoi + " à " + fr(tm) + " s. Monte le tracé ou déplace-le."]);
+        else if (o.min < 6) al.push(["attention", "Le drone passe à " + fr(o.min) + " m de " + quoi + " à " + fr(tm) + " s : marge faible."]);
+      } else st.push([titre, "aucun à moins de 10 m"]);
+      if (!(o.min < 6)) al.push(["ok", o.lieux ? "Aucun arbre, bâtiment ni lieu 3D à moins de 6 m du tracé." : "Aucun arbre ni bâtiment à moins de 6 m du tracé."]);
+      if (isFinite(o.solHaut)) {
+        st.push(["Hauteur mini au-dessus du sol", fr(o.solHaut) + " m"]);
+        if (o.solHaut < 1.5) al.push(["attention", "Le drone frôle le sol réel (" + fr(o.solHaut) + " m) à " + fr(TR.t[o.iSol] - TR.t[0]) + " s : le terrain monte."]);
+      }
+      if (o.solMax > 3) al.push(["", "Le sol monte jusqu'à +" + fr(o.solMax) + " m sous le tracé : les hauteurs Litchi restent comptées depuis le décollage."]);
+      let prochain = 0;
+      RES.P.forEach((p, i) => {
+        const dd = o.d[i], t = TR.t[i] - TR.t[0];
+        if (!(dd < 6) || (t < prochain && i !== o.iMin)) return; prochain = t + 0.5;
+        L.circleMarker(versLatLon(p[0], p[1]), { radius: i === o.iMin ? 7 : 5, color: "#fff", weight: 1.5, fillColor: dd < 3 ? "#d9483b" : "#f0912a", fillOpacity: 1 })
+          .bindTooltip("Obstacle à " + fr(dd) + " m (" + fr(t) + " s)" + (o.proche && o.proche[i] ? " : " + o.proche[i] : "")).addTo(gObst);
+      });
+    }
+    if (RL.meta) st.push(["Données", RL.meta.dalles.map((d) => d.nom.replace("LHD_FXX_", "") + (d.date ? " (" + String(d.date).slice(0, 4) + ")" : "")).join(", ")]);
+    if (o && o.lieux) st.push(["Lieux 3D", o.lieux.join(", ")]);
+    st.forEach(([a, b]) => { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = a; dd.textContent = b; $("rStats").append(dt, dd); });
+    al.forEach(([c, x]) => { const li = document.createElement("li"); li.className = c; li.textContent = x; $("rAlertes").appendChild(li); });
+  }
+  $("relief").addEventListener("click", chargerRelief);
+  const CONSEILS = {
+    regarder: "<b>Regarder</b> : glisse pour tourner · clic droit pour décaler · molette = zoom vers la souris · <b>double-clic = aller là</b> · flèches = se déplacer (Maj+flèches : tourner) · R = recentrer.",
+    deplacer: "<b>Déplacer</b> : glisse n'importe où pour faire glisser tout le tracé sur le terrain.",
+    hauteur: "<b>Hauteur</b> : glisse vers le haut pour monter tout le tracé, vers le bas pour le descendre.",
+    tourner: "<b>Orienter</b> : glisse à gauche ou à droite pour faire pivoter le tracé autour du départ (Maj : pas de 5°). La flèche bleue montre l'avant.",
+    taille: "<b>Taille</b> : glisse vers le haut pour agrandir, vers le bas pour réduire (autour du départ).",
+    pente: "<b>Pente</b> : glisse vers le haut / le bas pour pencher l'avant, à gauche / à droite pour pencher sur le côté.",
+  };
+  function choisirOutil(o) {
+    V3.outil = o;
+    document.querySelectorAll("#outils3d [data-outil]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.outil === o));
+    $("conseil3d").innerHTML = CONSEILS[o] + (o !== "regarder" ? "<br><span style=\"color:#bbb\">Clic droit : tourner la vue · molette : zoom · Échap : revenir à Regarder</span>" : "");
+    construireAides(); rendre3D();
+  }
+  V3.outil = "regarder"; V3.histo = [];
+  function memoriser() {
+    V3.histo.push({ lat: S.lat, lon: S.lon, place: S.place, echelle: S.echelle, cap: S.cap, inclinaison: S.inclinaison, devers: S.devers, hauteur: S.hauteur });
+    if (V3.histo.length > 50) V3.histo.shift();
+    $("annuler3d").disabled = false;
+  }
+  function annuler() {
+    const h = V3.histo.pop(); if (!h) return;
+    Object.assign(S, h); $("annuler3d").disabled = !V3.histo.length;
+    majChamps(); sauver(); dessiner(); majVues3D();
+  }
+  document.querySelectorAll("#outils3d [data-outil]").forEach((b) => b.addEventListener("click", () => choisirOutil(b.dataset.outil)));
+  $("annuler3d").addEventListener("click", annuler);
+  $("recentrer3d").addEventListener("click", () => { cadrer3D(); rendre3D(); });
+  document.addEventListener("keydown", (e) => {
+    if (!V3.ouvert || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); return annuler(); }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key, pasM = V3.dist * 0.08, a = V3.az;
+    if (k.startsWith("Arrow")) {
+      e.preventDefault();
+      if (e.shiftKey) { if (k === "ArrowLeft") V3.az += 0.08; if (k === "ArrowRight") V3.az -= 0.08; if (k === "ArrowUp") V3.el = Math.min(1.55, V3.el + 0.05); if (k === "ArrowDown") V3.el = Math.max(0.05, V3.el - 0.05); }
+      else {
+        const av = { ArrowUp: 1, ArrowDown: -1 }[k] || 0, co = { ArrowRight: 1, ArrowLeft: -1 }[k] || 0;
+        V3.cible.x += (-Math.sin(a) * av + Math.cos(a) * co) * pasM; V3.cible.z += (-Math.cos(a) * av - Math.sin(a) * co) * pasM;
+      }
+      return rendre3D();
+    }
+    if (k === "+" || k === "=") { V3.dist = Math.max(3, V3.dist * 0.8); return rendre3D(); }
+    if (k === "-") { V3.dist = Math.min(4000, V3.dist * 1.25); return rendre3D(); }
+    if (k.toLowerCase() === "r") { cadrer3D(); return rendre3D(); }
+    const o = { v: "regarder", escape: "regarder", d: "deplacer", h: "hauteur", o: "tourner", t: "taille", p: "pente" }[k.toLowerCase()];
+    if (o) { e.preventDefault(); choisirOutil(o); }
+  });
+  function majChoixRendu() {
+    $("rendu3d").value = S.rendu;
+    const r = document.querySelector('input[name="rendu"][value="' + S.rendu + '"]'); if (r) r.checked = true;
+    $("blocGoogle").hidden = S.rendu !== "google";
+    if (S.rendu === "google" && !cleGoogle()) { onglet("verifier"); $("cleGoogle").focus(); }
+  }
+  function changerRendu(v) {
+    S.rendu = v; sauver(); majChoixRendu();
+    if (S.rendu !== "surface" && S.rendu !== "google" && RL.meta && !RL.nuage) chargerNuage();
+    M3.cleFond = null; majVues3D(); if (V3.ouvert) ouvrir3D(true);
+  }
+  $("rendu3d").addEventListener("change", () => changerRendu($("rendu3d").value));
+  $("cleGoogle").value = cleGoogle();
+  $("okGoogle").addEventListener("click", () => {
+    try { localStorage.setItem("v2dCleGoogle", $("cleGoogle").value.trim()); } catch (e) { return etat("Impossible d'enregistrer la clé dans ce navigateur."); }
+    GG.erreur = ""; etat($("cleGoogle").value.trim() ? "Clé Google enregistrée dans ce navigateur." : "Clé Google effacée.");
+    if ($("cleGoogle").value.trim()) testerCle();
+    M3.cleFond = null; if (S.rendu === "google") { majVues3D(); if (V3.ouvert) ouvrir3D(true); }
+  });
+  async function testerCle() {                     // réponse brute de Google, pour savoir ce qui bloque
+    const cle = ($("cleGoogle").value || cleGoogle()).trim(), e = $("etatGoogle");
+    if (!cle) { e.textContent = "Aucune clé saisie."; return false; }
+    e.textContent = "Test auprès de Google…";
+    try {
+      const r = await fetch("https://tile.googleapis.com/v1/3dtiles/root.json?key=" + encodeURIComponent(cle), { cache: "no-store" });
+      const t = await r.text();
+      if (r.ok) { e.textContent = "✓ Clé acceptée par Google : le décor Google 3D peut se charger."; e.style.color = "#2f9e5b"; return true; }
+      let m = t; try { const j = JSON.parse(t); m = (j.error && (j.error.message || j.error.status)) || t; } catch (x) {}
+      const aide = /billing/i.test(m) ? " → la facturation n'est pas activée sur ce projet (étape 3)."
+        : /not been used|disabled|SERVICE_DISABLED/i.test(m) ? " → « Map Tiles API » n'est pas activée sur CE projet (étape 4), ou l'activation date de moins de 5 minutes."
+        : /not valid|API_KEY_INVALID/i.test(m) ? " → clé mal copiée (elle commence par AIza…)."
+        : /referer|restricted|blocked/i.test(m) ? " → la clé est restreinte : dans Identifiants, autorise « Map Tiles API » et pas de restriction de site web."
+        : "";
+      e.textContent = "✗ Google répond " + r.status + " : " + String(m).slice(0, 220) + aide; e.style.color = "#d9483b";
+    } catch (x) { e.textContent = "✗ Pas de réponse de Google (" + x.message + ") : connexion internet ou pare-feu ?"; e.style.color = "#d9483b"; }
+    return false;
+  }
+  $("testGoogle").addEventListener("click", testerCle);
+  $("b3d").addEventListener("click", () => ouvrir3D(!V3.ouvert));
+  $("bouton3d").addEventListener("click", () => ouvrir3D(true));
+  $("ferme3d").addEventListener("click", () => ouvrir3D(false));
+  $("test3d").addEventListener("click", () => { if (META.video_file) $("cVid").checked = true; demarrerTest(); });
+  document.querySelectorAll('input[name="rendu"]').forEach((r) => r.addEventListener("change", () => changerRendu(document.querySelector('input[name="rendu"]:checked').value)));
+
+  // ---------------------------------------------------------------- chargement
+  // ---------------------------------------------------------------- lieux 3D : maquettes de lieux réels calées sur la carte
+  // Repère d'une maquette : x = est, y = haut (altitude NGF pour les maquettes géoréférencées), z = −nord, en mètres.
+  // Calage { lat, lon, alt, rot, ech } : point (0, 0) de la maquette en (lat, lon), tournée de rot° (sens horaire vu de dessus),
+  // agrandie ech fois ; altitude NGF = y × ech + alt. Vues 3D et caméra : calque 0. Obstacles comme le LiDAR (< 6 m, < 3 m).
+  const LI = { liste: [], mod: {}, charge: {}, erreur: {}, couche: L.layerGroup().addTo(map), tSauve: {} };
+  const lEtat = (t) => { $("lEtat").textContent = t; };
+  const lieuxVisibles = () => LI.liste.filter((l) => l.visible && !l.a_caler && LI.mod[l.slug]);
+  const chargerChargeurs = () => chargerThree().then(() => chargerScript("/web/lib/chargeurs3d.min.js?v=38", () => !!window.V2DChargeurs));
+
+  function grilleLieu(pos, bb, n) {               // grille horizontale (x, z) : sommets rangés par case, dessus et dessous de chaque case
+    const ex = Math.max(bb[3] - bb[0], 1e-6), ez = Math.max(bb[5] - bb[2], 1e-6);
+    const c = Math.max(Math.max(ex, ez) / 400, Math.sqrt(ex * ez / n) * 1.5);
+    const nx = Math.floor(ex / c) + 1, nz = Math.floor(ez / c) + 1, debut = new Int32Array(nx * nz + 1), cel = new Int32Array(n);
+    for (let i = 0; i < n; i++) { const k = Math.min(nx - 1, Math.floor((pos[3 * i] - bb[0]) / c)) + Math.min(nz - 1, Math.floor((pos[3 * i + 2] - bb[2]) / c)) * nx; cel[i] = k; debut[k + 1]++; }
+    for (let k = 0; k < nx * nz; k++) debut[k + 1] += debut[k];
+    const ptr = debut.slice(), ord = new Int32Array(n), haut = new Float32Array(nx * nz).fill(-Infinity), bas = new Float32Array(nx * nz).fill(Infinity);
+    for (let i = 0; i < n; i++) { const k = cel[i], y = pos[3 * i + 1]; ord[ptr[k]++] = i; if (y > haut[k]) haut[k] = y; if (y < bas[k]) bas[k] = y; }
+    return { c, nx, nz, debut, ord, haut, bas };
+  }
+  async function chargerModele(l) {
+    if (LI.mod[l.slug] && LI.mod[l.slug].url === l.url) return LI.mod[l.slug];
+    if (LI.charge[l.slug]) return LI.charge[l.slug];
+    const prom = (async () => {
+      await chargerChargeurs();
+      const C = window.V2DChargeurs, r = await fetch(l.url);
+      if (!r.ok) throw new Error("maquette introuvable (" + r.status + ")");
+      const buf = await r.arrayBuffer();
+      let obj;
+      if (l.format === "glb") {
+        const ld = new C.GLTFLoader(); ld.setDRACOLoader(new V2DTiles.DRACOLoader().setDecoderPath("/web/lib/draco/"));
+        obj = (await new Promise((ok, ko) => ld.parse(buf, "", ok, ko))).scene;
+      } else if (l.format === "obj") {
+        obj = new C.OBJLoader().parse(new TextDecoder().decode(buf));
+      } else {
+        const g = new C.PLYLoader().parse(buf), coul = !!g.attributes.color;
+        if (g.index) obj = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: coul ? 0xffffff : 0xcfc8bb, vertexColors: coul, side: THREE.DoubleSide }));
+        else obj = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.12, vertexColors: coul, color: coul ? 0xffffff : 0xcfc8bb }));
+      }
+      obj.updateMatrixWorld(true);
+      let n = 0;
+      obj.traverse((o) => { if ((o.isMesh || o.isPoints) && o.geometry && o.geometry.attributes.position) n += o.geometry.attributes.position.count; });
+      if (!n) throw new Error("maquette vide");
+      const pos = new Float32Array(n * 3), v = new THREE.Vector3(), bb = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      let k = 0;
+      obj.traverse((o) => {
+        o.layers.set(0);
+        if (!(o.isMesh || o.isPoints) || !o.geometry || !o.geometry.attributes.position) return;
+        const g = o.geometry, a = g.attributes.position;
+        const sansNormales = o.isMesh && !g.attributes.normal;
+        if (sansNormales) g.computeVertexNormals();
+        if (l.auto && g.attributes.color) {          // maquettes géoréférencées : couleurs données en sRVB
+          const c = g.attributes.color, f = new Float32Array(c.count * 3);
+          for (let i = 0; i < c.count; i++) { f[3 * i] = c.getX(i); f[3 * i + 1] = c.getY(i); f[3 * i + 2] = c.getZ(i); }
+          g.setAttribute("color", new THREE.BufferAttribute(lin(f), 3));
+        }
+        if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {   // devant le relief LiDAR quand ils se confondent
+          m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4;
+          if (m.metalness > 0.5 && !m.metalnessMap) m.metalness = 0;   // matière par défaut des GLB (métal) : noire sans reflets à renvoyer
+          if (sansNormales) m.flatShading = false;
+          if (g.attributes.color && m.vertexColors !== undefined) m.vertexColors = true;
+          m.needsUpdate = true;
+        });
+        for (let i = 0; i < a.count; i++) {
+          v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld);
+          pos[k++] = v.x; pos[k++] = v.y; pos[k++] = v.z;
+          if (v.x < bb[0]) bb[0] = v.x; if (v.y < bb[1]) bb[1] = v.y; if (v.z < bb[2]) bb[2] = v.z;
+          if (v.x > bb[3]) bb[3] = v.x; if (v.y > bb[4]) bb[4] = v.y; if (v.z > bb[5]) bb[5] = v.z;
+        }
+      });
+      const M = Object.assign({ url: l.url, obj, pos, bb, n }, grilleLieu(pos, bb, n));
+      LI.mod[l.slug] = M;
+      return M;
+    })();
+    LI.charge[l.slug] = prom;
+    try { return await prom; } finally { delete LI.charge[l.slug]; }
+  }
+
+  // point de la scène (x = est, y = haut depuis le sol du départ, z = −nord) → repère de la maquette ; z0 = altitude NGF du sol au départ
+  function versModele(l, x, y, z, z0) {
+    const c = l.calage, [eL, nL] = relatif(S.lat, S.lon, c.lat, c.lon), t = c.rot * RAD, ct = Math.cos(t), st = Math.sin(t);
+    const de = x - eL, dn = -z - nL;
+    return [(de * ct - dn * st) / c.ech, (y + z0 - c.alt) / c.ech, -(de * st + dn * ct) / c.ech];
+  }
+  function solLieux() {                           // altitude NGF du sol sous le départ : relief LiDAR, sinon dessus du lieu, sinon bas du lieu
+    if (RL.meta) { const z = solDepart(); if (isFinite(z)) return { z, approx: false }; }
+    let bas = Infinity;
+    for (const l of lieuxVisibles()) {
+      const M = LI.mod[l.slug], c = l.calage, q = versModele(l, 0, 0, 0, 0);
+      const i = Math.floor((q[0] - M.bb[0]) / M.c), j = Math.floor((q[2] - M.bb[2]) / M.c);
+      if (i >= 0 && j >= 0 && i < M.nx && j < M.nz && isFinite(M.bas[j * M.nx + i])) return { z: M.bas[j * M.nx + i] * c.ech + c.alt, approx: true };
+      bas = Math.min(bas, M.bb[1] * c.ech + c.alt);
+    }
+    return { z: isFinite(bas) ? bas : 0, approx: true };
+  }
+  const VOIS = {};
+  function voisins(rc) {                          // cases voisines triées par distance mini possible (en cases)
+    if (VOIS[rc]) return VOIS[rc];
+    const v = [];
+    for (let i = -rc; i <= rc; i++) for (let j = -rc; j <= rc; j++) { const h = Math.max(0, Math.hypot(i, j) - 1.42); if (h <= rc) v.push([i, j, h]); }
+    v.sort((a, b) => a[2] - b[2]);
+    return (VOIS[rc] = v);
+  }
+  // ajoute les lieux visibles aux obstacles du relief (o, ou null sans relief) : distance aux parties de la maquette plus hautes
+  // que le sol sous le drone + 1,5 m (comme les arbres et bâtiments du LiDAR) ; hauteur au-dessus du lieu quand il est sous le drone
+  function obstaclesLieux(P, o) {
+    const vis = lieuxVisibles();
+    if (!vis.length || !P.length) return o;
+    const { z: z0, approx } = solLieux(), o0 = o, utiles = new Set();
+    if (!o) o = { d: new Float32Array(P.length).fill(Infinity), hs: new Float32Array(P.length).fill(Infinity), horsZone: false, solMin: NaN, solMax: NaN, z0, approx };
+    else o = Object.assign({}, o, { d: Float32Array.from(o.d), hs: Float32Array.from(o.hs) });
+    o.proche = new Array(P.length).fill(null);
+    const dec = RL.meta ? decalage() : null;
+    for (const l of vis) {
+      const M = LI.mod[l.slug], c = l.calage, e = c.ech, rc = Math.min(60, Math.ceil(10 / e / M.c)), V = voisins(rc), pos = M.pos, marge = 10 / e;
+      for (let k = 0; k < P.length; k++) {
+        const p = P[k], q = versModele(l, p[0], Math.max(p[2], S.altmin), -p[1], z0);
+        if (q[0] < M.bb[0] - marge || q[0] > M.bb[3] + marge || q[2] < M.bb[2] - marge || q[2] > M.bb[5] + marge || q[1] > M.bb[4] + marge) continue;
+        utiles.add(l.nom);
+        const ci = Math.floor((q[0] - M.bb[0]) / M.c), cj = Math.floor((q[2] - M.bb[2]) / M.c);
+        // sol sous le drone : le plus bas du sol LiDAR (sinon celui du départ) et du dessous de la case de la maquette ;
+        // tout ce qui dépasse ce sol de 1,5 m (paroi, blocs, pylône, câble, arbre) est un obstacle
+        const cb = ci >= 0 && cj >= 0 && ci < M.nx && cj < M.nz ? M.bas[cj * M.nx + ci] : Infinity;
+        const g = dec ? altAbs(RL.mnt, p[0] + dec[0], p[1] + dec[1]) : NaN, sol = Math.min(cb, ((isFinite(g) ? g : z0) - c.alt) / e);
+        if (!isFinite(g) && isFinite(cb)) { const hs = (q[1] - cb) * e; if (hs < o.hs[k]) o.hs[k] = hs; }   // sans relief LiDAR : hauteur au-dessus du lieu
+        const seuil = sol + 1.5 / e;
+        let best = o.d[k] / e;
+        for (const [i, j, h] of V) {
+          if (h * M.c >= best) break;
+          const ii = ci + i, jj = cj + j;
+          if (ii < 0 || jj < 0 || ii >= M.nx || jj >= M.nz) continue;
+          const kk = jj * M.nx + ii;
+          for (let s = M.debut[kk], f = M.debut[kk + 1]; s < f; s++) {
+            const w = M.ord[s] * 3;
+            if (pos[w + 1] <= seuil) continue;
+            const dx = pos[w] - q[0], dy = pos[w + 1] - q[1], dz = pos[w + 2] - q[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d < best) { best = d; o.proche[k] = l.nom; }
+          }
+        }
+        if (best * e < o.d[k]) o.d[k] = best * e;
+      }
+    }
+    if (!utiles.size) return o0;                  // aucun lieu près du tracé
+    o.lieux = [...utiles];
+    let iMin = 0, iSol = 0;
+    for (let k = 1; k < P.length; k++) { if (o.d[k] < o.d[iMin]) iMin = k; if (o.hs[k] < o.hs[iSol]) iSol = k; }
+    return Object.assign(o, { iMin, min: o.d[iMin], iSol, solHaut: o.hs[iSol] });
+  }
+
+  // ---- affichage : carte 2D (emprise + nom), scène 3D (vue 3D et vue caméra)
+  function coinsLieu(l) {
+    const M = LI.mod[l.slug], c = l.calage;
+    if (!M) return null;
+    const t = c.rot * RAD, ct = Math.cos(t), st = Math.sin(t), cl = Math.cos(c.lat * RAD);
+    return [[M.bb[0], M.bb[2]], [M.bb[3], M.bb[2]], [M.bb[3], M.bb[5]], [M.bb[0], M.bb[5]]].map(([x, z]) => {
+      const e0 = x * c.ech, n0 = -z * c.ech, e = e0 * ct + n0 * st, n = -e0 * st + n0 * ct;
+      return [c.lat + n / R / RAD, c.lon + e / (R * cl) / RAD];
+    });
+  }
+  function dessinerLieux2D() {
+    LI.couche.clearLayers();
+    LI.liste.forEach((l) => {
+      if (!l.visible || l.a_caler) return;
+      const co = coinsLieu(l), c = l.calage;
+      if (co) L.polygon(co, { color: "#e8833a", weight: 2, dashArray: "6 4", fillOpacity: 0.08, interactive: false }).addTo(LI.couche).bringToBack();
+      L.marker([c.lat, c.lon], { icon: L.divIcon({ className: "", html: '<div class="lieuNom">' + xml(l.nom) + "</div>", iconSize: null }), interactive: false, keyboard: false }).addTo(LI.couche);
+    });
+  }
+  function creuserRelief(vis) {
+    const cle = [M3.cleFond, RL.meta ? RL.meta.lat + "," + RL.meta.lon : ""].concat(vis.map((l) => l.slug + JSON.stringify(l.calage) + LI.mod[l.slug].url)).join("|");
+    if (cle === M3.cleCreux) return;
+    M3.cleCreux = cle;
+    if (!RL.meta) return;
+    const m = RL.meta, zones = vis.map((l) => {
+      const M = LI.mod[l.slug], c = l.calage, [eL, nL] = relatif(m.lat, m.lon, c.lat, c.lon), t = c.rot * RAD;
+      return { M, c, eL, nL, ct: Math.cos(t), st: Math.sin(t) };
+    });
+    M3.fond.children.forEach((o) => {
+      if (!o.isMesh || !o.geometry.attributes.position || o.geometry.attributes.position.count < 100) return;
+      const a = o.geometry.attributes.position, A = a.array;
+      if (!o.geometry.userData.y0) { o.geometry.userData.y0 = new Float32Array(a.count); for (let i = 0; i < a.count; i++) o.geometry.userData.y0[i] = A[3 * i + 1]; }
+      const y0 = o.geometry.userData.y0;
+      for (let i = 0; i < a.count; i++) {
+        let y = y0[i];
+        for (const Z of zones) {
+          const de = A[3 * i] - Z.eL, dn = -A[3 * i + 2] - Z.nL, M = Z.M, c = Z.c;
+          const ci = Math.floor(((de * Z.ct - dn * Z.st) / c.ech - M.bb[0]) / M.c), cj = Math.floor((-(de * Z.st + dn * Z.ct) / c.ech - M.bb[2]) / M.c);
+          if (ci < 0 || cj < 0 || ci >= M.nx || cj >= M.nz) continue;
+          let bas = Infinity;
+          for (let u = Math.max(0, ci - 1); u <= Math.min(M.nx - 1, ci + 1); u++) for (let w = Math.max(0, cj - 1); w <= Math.min(M.nz - 1, cj + 1); w++) bas = Math.min(bas, M.haut[w * M.nx + u]);
+          if (!isFinite(bas)) continue;
+          y = Math.min(y, bas * c.ech + c.alt - m.z0 - 0.5);
+        }
+        A[3 * i + 1] = y;
+      }
+      a.needsUpdate = true; o.geometry.computeBoundingSphere(); o.geometry.computeBoundingBox();
+    });
+  }
+  function placerLieux3D() {
+    if (!M3.scene) return;
+    if (!M3.lieux) {
+      M3.lieux = new THREE.Group(); M3.pivots = {};
+      const ciel = new THREE.HemisphereLight(0xffffff, 0x7d7466, 2.2), soleil = new THREE.DirectionalLight(0xffffff, 1.8);
+      soleil.position.set(-60, 120, 40); M3.lieux.add(ciel, soleil); M3.scene.add(M3.lieux);
+    }
+    const vis = lieuxVisibles(), z0 = vis.length ? solLieux().z : 0, garder = new Set();
+    vis.forEach((l) => {
+      const M = LI.mod[l.slug], c = l.calage;
+      let pv = M3.pivots[l.slug];
+      if (!pv || pv.userData.url !== M.url) {
+        if (pv) M3.lieux.remove(pv);
+        pv = M3.pivots[l.slug] = new THREE.Group(); pv.userData.url = M.url; pv.add(M.obj); M3.lieux.add(pv);
+      }
+      const [e, n] = relatif(S.lat, S.lon, c.lat, c.lon);
+      pv.position.set(e, c.alt - z0, -n); pv.rotation.set(0, -c.rot * RAD, 0); pv.scale.setScalar(c.ech); garder.add(l.slug);
+    });
+    Object.keys(M3.pivots).forEach((s) => { if (!garder.has(s)) { M3.lieux.remove(M3.pivots[s]); delete M3.pivots[s]; } });
+    creuserRelief(vis);
+  }
+
+  // ---- liste des lieux (panneau Vérifier)
+  function infoLieu(l) {
+    const d = S.place && !l.a_caler ? Math.hypot(...relatif(S.lat, S.lon, l.calage.lat, l.calage.lon)) : NaN;
+    return [l.a_caler ? "à caler" : l.auto ? "calé automatiquement" : "calé à la main",
+      (l.format || "").toUpperCase() + " " + fr(l.taille / 1048576, 1) + " Mo",
+      isFinite(d) ? "à " + (d < 1000 ? Math.round(d) + " m" : fr(d / 1000, 1) + " km") + " du départ" : null,
+      LI.erreur[l.slug] || (l.visible && !l.a_caler && !LI.mod[l.slug] ? "chargement…" : null)].filter(Boolean).join(" · ");
+  }
+  function majInfosLieux() { LI.liste.forEach((l) => { const li = document.querySelector('#lieux li[data-slug="' + l.slug + '"] .lInfo'); if (li) li.textContent = infoLieu(l); }); }
+  function majLieux() { dessinerLieux2D(); majInfosLieux(); dessiner(); }
+  async function modifierLieu(l, q) {
+    const r = await fetch("/api/lieux/modifier", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ slug: l.slug }, q)) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.erreur || r.status);
+    Object.assign(l, { nom: j.nom, visible: j.visible, calage: j.calage, a_caler: j.a_caler });
+    return l;
+  }
+  function sauverCalage(l) {
+    clearTimeout(LI.tSauve[l.slug]);
+    LI.tSauve[l.slug] = setTimeout(() => modifierLieu(l, { calage: l.calage }).then(() => lEtat("Calage de « " + l.nom + " » enregistré."), (e) => lEtat("Calage non enregistré : " + e.message)), 500);
+  }
+  function remplirCalage(li, l) {
+    const c = l.calage, f = (k) => li.querySelector('[data-c="' + k + '"]');
+    f("pos").value = c.lat.toFixed(6) + ", " + c.lon.toFixed(6); f("alt").value = Math.round(c.alt * 100) / 100;
+    f("rot").value = Math.round(c.rot * 10) / 10; f("ech").value = Math.round(c.ech * 10000) / 10000;
+    li.querySelector(".lCal .aide").textContent = l.auto
+      ? "Calé avec les coordonnées du fichier (altitudes NGF). Change ces valeurs seulement pour corriger un décalage."
+      : "Repère = point (0, 0) de la maquette. Altitude = ce qu'on ajoute à ses hauteurs pour obtenir l'altitude réelle (m NGF).";
+  }
+  function poserSurSol(l) {
+    const M = LI.mod[l.slug], c = l.calage;
+    if (!M) return "maquette pas encore chargée";
+    if (!RL.meta) return "le relief n'est pas chargé : place le départ près du lieu";
+    const g = altAbs(RL.mnt, ...relatif(RL.meta.lat, RL.meta.lon, c.lat, c.lon));
+    if (!isFinite(g)) return "le relief chargé ne couvre pas ce lieu : place le départ près de lui";
+    c.alt = g - M.bb[1] * c.ech;
+    return null;
+  }
+  function afficherLieux() {
+    const ul = $("lieux"); ul.innerHTML = "";
+    if (!LI.liste.length) { const li = document.createElement("li"); li.className = "vide"; li.textContent = "Aucun lieu pour l'instant."; ul.appendChild(li); return; }
+    LI.liste.forEach((l) => {
+      const li = document.createElement("li"); li.dataset.slug = l.slug;
+      li.innerHTML = '<label class="coche"><input type="checkbox"><b></b></label><span class="lInfo"></span>' +
+        '<div class="ligne"><button class="sec" data-a="voir">Voir sur la carte</button><button class="sec" data-a="caler">Caler</button><button class="sec" data-a="suppr">Supprimer</button></div>' +
+        '<div class="lCal" hidden><label>Repère : latitude, longitude<input type="text" data-c="pos" spellcheck="false"></label>' +
+        '<div class="trois"><label>Altitude (m)<input type="number" step="0.1" data-c="alt"></label><label>Rotation (°)<input type="number" step="1" data-c="rot"></label>' +
+        '<label>Échelle<input type="number" step="0.01" min="0.0001" data-c="ech"></label></div>' +
+        '<div class="ligne"><button class="sec" data-a="centre">Au centre de la carte</button><button class="sec" data-a="sol">Poser sur le sol</button></div><p class="aide"></p></div>';
+      const cb = li.querySelector("input[type=checkbox]");
+      cb.checked = !!l.visible; li.querySelector("b").textContent = l.nom; li.querySelector(".lInfo").textContent = infoLieu(l);
+      cb.addEventListener("change", async () => {
+        try { await modifierLieu(l, { visible: cb.checked }); } catch (e) { lEtat("Non enregistré : " + e.message); }
+        if (l.visible && !l.a_caler) await chargerModele(l).then(() => delete LI.erreur[l.slug], (e) => (LI.erreur[l.slug] = "erreur : " + e.message));
+        majLieux();
+      });
+      li.querySelector('[data-a="voir"]').addEventListener("click", () => {
+        const co = coinsLieu(l);
+        if (co) map.fitBounds(L.latLngBounds(co), { maxZoom: 19, padding: [40, 40] }); else map.setView([l.calage.lat, l.calage.lon], 18);
+      });
+      li.querySelector('[data-a="caler"]').addEventListener("click", () => { const b = li.querySelector(".lCal"); b.hidden = !b.hidden; if (!b.hidden) remplirCalage(li, l); });
+      const sup = li.querySelector('[data-a="suppr"]');
+      sup.addEventListener("click", async () => {
+        if (!sup.dataset.ok) { sup.dataset.ok = "1"; sup.textContent = "Confirmer la suppression"; setTimeout(() => { delete sup.dataset.ok; sup.textContent = "Supprimer"; }, 4000); return; }
+        try {
+          const r = await fetch("/api/lieux/supprimer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: l.slug }) });
+          const j = await r.json(); if (!r.ok) throw new Error(j.erreur || r.status);
+          delete LI.mod[l.slug]; lEtat("« " + l.nom + " » supprimé."); await chargerLieux();
+        } catch (e) { lEtat("Suppression impossible : " + e.message); }
+      });
+      const champ = (k) => li.querySelector('[data-c="' + k + '"]');
+      ["pos", "alt", "rot", "ech"].forEach((k) => champ(k).addEventListener("change", () => {
+        const c = l.calage;
+        if (k === "pos") { const n = (champ("pos").value.match(/-?\d+(?:[.,]\d+)?/g) || []).map((x) => parseFloat(x.replace(",", "."))); if (n.length >= 2 && Math.abs(n[0]) <= 90 && Math.abs(n[1]) <= 180) { c.lat = n[0]; c.lon = n[1]; } }
+        else { const v = parseFloat(String(champ(k).value).replace(",", ".")); if (isFinite(v) && (k !== "ech" || v > 0)) c[k] = v; }
+        remplirCalage(li, l); sauverCalage(l); majLieux();
+      }));
+      li.querySelector('[data-a="centre"]').addEventListener("click", () => { const ce = map.getCenter(); l.calage.lat = ce.lat; l.calage.lon = ce.lng; remplirCalage(li, l); sauverCalage(l); majLieux(); });
+      li.querySelector('[data-a="sol"]').addEventListener("click", () => {
+        const err = poserSurSol(l);
+        if (err) return lEtat("Impossible de poser « " + l.nom + " » : " + err + ".");
+        remplirCalage(li, l); sauverCalage(l); majLieux(); lEtat("« " + l.nom + " » posé sur le sol (relief LiDAR).");
+      });
+      ul.appendChild(li);
+    });
+  }
+  async function chargerLieux() {
+    const j = await lireJson("/api/lieux");
+    if (!Array.isArray(j)) { LI.liste = []; LI.pret = true; afficherLieux(); lEtat("Lieux 3D indisponibles : quitte video2drone puis relance-le."); return; }
+    LI.liste = j; LI.pret = true; afficherLieux(); dessinerLieux2D();
+    await Promise.all(LI.liste.filter((l) => l.visible && !l.a_caler).map((l) => chargerModele(l).then(() => { delete LI.erreur[l.slug]; }, (e) => { LI.erreur[l.slug] = "erreur : " + e.message; })));
+    majLieux();
+  }
+  $("lAjout").addEventListener("click", () => $("lFichier").click());
+  $("lFichier").addEventListener("change", async () => {
+    const f = $("lFichier").files[0]; $("lFichier").value = "";
+    if (!f) return;
+    lEtat("Envoi de « " + f.name + " » (" + fr(f.size / 1048576, 1) + " Mo)…");
+    try {
+      const r = await fetch("/api/lieux/ajouter?fichier=" + encodeURIComponent(f.name), { method: "POST", body: f });
+      const j = await r.json(); if (!r.ok) throw new Error(j.erreur || r.status);
+      if (!j.auto) { const ce = map.getCenter(); await modifierLieu(j, { calage: { lat: ce.lat, lon: ce.lng, alt: 0, rot: 0, ech: 1 } }); }
+      await chargerLieux();
+      const l = LI.liste.find((x) => x.slug === j.slug);
+      if (l && !l.auto && LI.mod[l.slug] && !poserSurSol(l)) { await modifierLieu(l, { calage: l.calage }); majLieux(); }
+      if (l) document.querySelector('#lieux li[data-slug="' + l.slug + '"] [data-a="voir"]').click();
+      if (l && !l.auto) document.querySelector('#lieux li[data-slug="' + l.slug + '"] [data-a="caler"]').click();
+      lEtat(j.auto ? "« " + j.nom + " » ajouté et calé avec ses coordonnées." : "« " + j.nom + " » posé au centre de la carte : règle sa position, sa rotation et son échelle.");
+    } catch (e) { lEtat("Import impossible : " + e.message); }
+  });
+  // export WebODM : le serveur trouve la maquette texturée et son géoréférencement, recale l'altitude sur l'IGN
+  $("lOdm").addEventListener("click", () => $("lOdmF").click());
+  $("lOdmF").addEventListener("change", async () => {
+    const f = $("lOdmF").files[0]; $("lOdmF").value = "";
+    if (!f) return;
+    $("lOdm").disabled = true;
+    lEtat("Envoi de « " + f.name + " » (" + fr(f.size / 1048576, 0) + " Mo)…");
+    try {
+      const r = await fetch("/api/lieux/webodm?fichier=" + encodeURIComponent(f.name), { method: "POST", body: f });
+      const j = await r.json(); if (!r.ok) throw new Error(j.erreur || r.status);
+      let e;
+      for (;;) {
+        await new Promise((ok) => setTimeout(ok, 700));
+        e = await lireJson("/api/etat?job=" + j.job);
+        if (!e) throw new Error("serveur injoignable : relance video2drone");
+        if (e.lignes.length) lEtat("WebODM : " + e.lignes[e.lignes.length - 1]);
+        if (e.fini) break;
+      }
+      if (!e.ok || !e.lieu) throw new Error((e.lignes.slice(-1)[0] || "").replace(/^erreur : /, ""));
+      const nv = e.lieu, masques = [];
+      for (const l of LI.liste) {                     // même endroit : l'ancienne maquette est masquée (pas supprimée)
+        if (!l.visible || !nv.auto || l.a_caler) continue;
+        const [de, dn] = relatif(nv.calage.lat, nv.calage.lon, l.calage.lat, l.calage.lon);
+        if (Math.hypot(de, dn) < 500) { try { await modifierLieu(l, { visible: false }); masques.push(l.nom); } catch (_) {} }
+      }
+      if (!nv.auto) { const ce = map.getCenter(); await modifierLieu(nv, { calage: { lat: ce.lat, lon: ce.lng, alt: 0, rot: 0, ech: 1 } }); }
+      await chargerLieux();
+      const li = document.querySelector('#lieux li[data-slug="' + nv.slug + '"] [data-a="voir"]'); if (li) li.click();
+      const rec = e.lignes.find((x) => /altitude/.test(x));
+      lEtat("« " + nv.nom + " » ajouté" + (nv.auto ? " et calé avec ses coordonnées" : " au centre de la carte : cale-le à la main") + "." +
+        (rec ? " " + rec.charAt(0).toUpperCase() + rec.slice(1) + "." : "") + (masques.length ? " Masqué au même endroit : « " + masques.join("», «") + " »." : ""));
+    } catch (err) { lEtat("Import WebODM impossible : " + err.message); }
+    $("lOdm").disabled = false;
+  });
+  const lireJson = (u) => fetch(u, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  (async () => {
+    if (!SLUG) { $("titre").textContent = "Analyse introuvable"; return; }
+    const [traj, meta, scene, pl] = await Promise.all([lireJson(DATA + "trajectory.json"), lireJson(DATA + "meta.json"), lireJson(DATA + "scene.json"), lireJson("/api/placement?slug=" + encodeURIComponent(SLUG))]);
+    if (!traj || !traj.length) { $("titre").textContent = "Trajectoire introuvable pour cette analyse."; return; }
+    META = meta || {}; SCENE = scene || {};
+    $("titre").textContent = META.name || SLUG; document.title = (META.name || SLUG) + " — Carte";
+    TR = { t: traj.map((r) => +r.t || 0), P: traj.map((r) => [+r.e || 0, +r.n || 0, +r.u || 0]), cap: traj.map((r) => +r.heading || 0), nac: traj.map((r) => +r.pitch || 0), rol: traj.map((r) => +r.roll || 0) };
+    AXE = axePrincipal(TR.P);
+    S.echelle = +META.default_scale || 1; S.altmin = META.default_min_alt != null ? +META.default_min_alt : 2;
+    const p = (pl && !pl.erreur) ? pl : {};
+    ["echelle", "cap", "inclinaison", "devers", "altmin", "hauteur"].forEach((k) => { if (p[k] != null && isFinite(p[k])) S[k] = +p[k]; });
+    if (typeof p.camfilm === "boolean") S.camfilm = p.camfilm;
+    ["decor", "visee"].forEach((k) => { if (typeof p[k] === "boolean") S[k] = p[k]; });
+    if (["mix", "surface", "nuage", "google"].includes(p.rendu)) { S.rendu = p.rendu; document.querySelector('input[name="rendu"][value="' + p.rendu + '"]').checked = true; }
+    $("rendu3d").value = S.rendu; $("blocGoogle").hidden = S.rendu !== "google";
+    onglet(isFinite(p.lat) ? "ajuster" : "placer");
+    $("cDecor").checked = S.decor; $("cVisee").checked = S.visee;
+    if (p.fond && FONDS[p.fond] && p.fond !== "satellite") S.fond = p.fond;     // l'ancien fond par défaut (Esri) passe à la photo la plus récente
+    FONDS[S.fond].addTo(map);
+    if (isFinite(p.lat) && isFinite(p.lon)) { S.lat = +p.lat; S.lon = +p.lon; S.place = true; }
+    dessinerMaintenant(); majChamps();
+    if (S.place) cadrer(false);
+    else {                                   // pas encore placé : zoom pour que le tracé fantôme se voie (≈ 1/3 de la carte)
+      const d = Math.max(1, ...RES.P.map((q) => Math.hypot(q[0], q[1])));
+      const z = Math.log2(40075016 * Math.cos(DEFAUT[0] * RAD) / 256 * 0.33 * map.getSize().x / d);
+      map.setView(DEFAUT, Math.max(15, Math.min(20, Math.floor(z))));
+    }
+    window.V2D = { GG, gc: () => googleCaler(), S, transformer, reglages, axe: () => AXE, dessiner: dessinerMaintenant, map, RL, obstacles: () => OBST, M3, V3, LI };
+    chargerLieux().catch((e) => lEtat("Lieux 3D : " + e.message));
+    const rl = await lireJson("/api/relief?slug=" + encodeURIComponent(SLUG));
+    if (rl && rl.lat != null && S.place) appliquerRelief(rl).catch((e) => etatRelief("Relief non relu : " + e.message));
+    if (/[?&]montage=auto\b/.test(location.search)) { $("sMontage").hidden = false; onglet("exporter"); montageAuto(); }
+  })();
+})();
+</script>
+</body>
+</html>
