@@ -1,0 +1,11 @@
+# données créées en lançant depuis les sources
+analyses/
+A_IMPORTER/
+journal.txt
+# fabrication
+build/
+dist/
+__pycache__/
+*.pyc
+.venv/
+moteur/yolox.onnx
