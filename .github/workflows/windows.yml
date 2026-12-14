@@ -1,0 +1,89 @@
+name: Windows build
+
+# Publier une Release (étiquette « v1.2.0 ») fabrique l'installateur et la version portable
+# et les attache à cette Release. Lancement manuel possible depuis l'onglet Actions.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Version
+        id: v
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="$(python -c "import re;print(re.search(r\"VERSION = '([^']+)'\", open('app.py', encoding='utf-8').read())[1])")"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          python - "$V" <<'PY'
+          import re, sys
+          p = 'app.py'; s = open(p, encoding='utf-8').read()
+          open(p, 'w', encoding='utf-8').write(re.sub(r"VERSION = '[^']+'", f"VERSION = '{sys.argv[1]}'", s, count=1))
+          PY
+
+      - name: Dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Détecteur de personnes (YOLOX-S, opencv_zoo)
+        shell: bash
+        run: |
+          if [ ! -s moteur/yolox.onnx ]; then
+            curl -L --fail -o moteur/yolox.onnx https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/object_detection_yolox/object_detection_yolox_2022nov.onnx
+          fi
+          ls -l moteur/yolox.onnx
+
+      - name: Application (PyInstaller)
+        run: pyinstaller packaging/video2drone.spec --noconfirm --distpath dist --workpath build
+
+      - name: Essai de démarrage
+        shell: bash
+        run: |
+          dist/video2drone/video2drone.exe --moteur video2drone.py --help > "$RUNNER_TEMP/aide.txt"
+          head -3 "$RUNNER_TEMP/aide.txt"
+          V2D_DONNEES="$RUNNER_TEMP/v2d" V2D_SANS_NAVIGATEUR=1 dist/video2drone/video2drone.exe --console > "$RUNNER_TEMP/serveur.txt" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/version && break; sleep 2; done
+          curl -sf "http://127.0.0.1:8765/api/relief/vue?slug=boogie_nights_ouverture_0m54-1m12" -o "$RUNNER_TEMP/relief.json"
+          grep -q '"ok": true' "$RUNNER_TEMP/relief.json"
+          taskkill //IM video2drone.exe //F || true
+
+      - name: Installateur (Inno Setup)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=${{ steps.v.outputs.version }}" packaging\installer.iss
+
+      - name: Version portable (zip)
+        shell: pwsh
+        run: Compress-Archive -Path dist\video2drone -DestinationPath "dist\video2drone-${{ steps.v.outputs.version }}-portable.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video2drone-${{ steps.v.outputs.version }}
+          path: |
+            dist/*-setup.exe
+            dist/*-portable.zip
+
+      - name: Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*-setup.exe
+            dist/*-portable.zip
+          generate_release_notes: true
